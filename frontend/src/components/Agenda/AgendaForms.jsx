@@ -1,6 +1,11 @@
 "use client";
 
-import { CalendarDays, CheckCircle2, Scissors } from "lucide-react";
+import {
+  CalendarDays,
+  CheckCircle2,
+  Scissors,
+  AlertTriangle,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import AgendaSidbar from "./Sidbar";
 import AgendaTopbar from "./AgendaTopbar";
@@ -17,6 +22,8 @@ export default function AgendaForm({
   barbeiros,
   carregandoBarbeiros,
   alertaFila,
+  notificacaoPendente,
+  onVisualizarNotificacao,
   servicos = [],
   horarios = [],
   horarioSelecionado,
@@ -103,8 +110,49 @@ export default function AgendaForm({
 
           {/* LADO DIREITO */}
           <div className="p-5 sm:p-6 flex flex-col justify-center">
+            {/* NOTIFICAÇÃO DE NÃO COMPARECIMENTO */}
+            {notificacaoPendente?.tipo === "prazo_expirado" && (
+              <div
+                role="alert"
+                className="w-full mb-6 p-4 rounded-2xl
+               bg-amber-50 border border-amber-300"
+              >
+                <div className="flex items-start gap-3">
+                  <AlertTriangle
+                    size={24}
+                    className="text-amber-600 shrink-0 mt-1"
+                  />
+
+                  <div className="flex-1">
+                    <h3 className="font-bold text-amber-800">Atenção!</h3>
+
+                    <p className="text-sm text-amber-700 mt-1">
+                      {notificacaoPendente.mensagem}
+                    </p>
+
+                    <p className="text-sm text-amber-700 mt-2">
+                      Você pode realizar um novo agendamento.
+                    </p>
+
+                    <div className="flex justify-end mt-4">
+                      <button
+                        type="button"
+                        onClick={onVisualizarNotificacao}
+                        className="bg-amber-600 hover:bg-amber-700
+               text-white px-4 py-2 rounded-xl
+               text-sm font-semibold transition
+               duration-200 active:scale-95"
+                      >
+                        Entendi
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* ALERTA */}
-            {alertaFila && (
+            {!notificacaoPendente && alertaFila && (
               <div
                 className={`
                 w-full max-w-md mx-auto mb-6 p-4 rounded-xl
@@ -296,4 +344,4 @@ export default function AgendaForm({
       <Footer />
     </main>
   );
-} 
+}

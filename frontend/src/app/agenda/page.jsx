@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -6,10 +5,9 @@ import { useRouter } from "next/navigation";
 import { useAgenda } from "../../components/Agenda/AgendaLayout";
 
 import AgendaForm from "../../components/Agenda/AgendaForms";
-import AgendaRelatorio from "../../components/Agenda/AgendaRelatorio";  
+import AgendaRelatorio from "../../components/Agenda/AgendaRelatorio";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 function AgendaContent({
   data,
@@ -28,6 +26,8 @@ function AgendaContent({
   msgSucesso,
   handleAgendar,
   alertaFila,
+  notificacaoPendente,
+  onVisualizarNotificacao,
   nomeUser,
   menuAberto,
   alternarMenu,
@@ -57,6 +57,8 @@ function AgendaContent({
       handleAgendar={handleAgendar}
       exit={() => {}}
       alertaFila={alertaFila}
+      notificacaoPendente={notificacaoPendente}
+      onVisualizarNotificacao={onVisualizarNotificacao}
       nomeUser={nomeUser}
       isOpen={menuAberto}
       onClose={alternarMenu}
@@ -69,15 +71,13 @@ export default function AgendaPage() {
 
   // ESTADOS DO AGENDAMENTO
   const [data, setData] = useState("");
-  const [horarioSelecionado, setHorarioSelecionado] =
-    useState("");
+  const [horarioSelecionado, setHorarioSelecionado] = useState("");
 
   const [servico, setServico] = useState("");
   const [barbeiro, setBarbeiro] = useState("");
 
   const [barbeiros, setBarbeiros] = useState([]);
-  const [carregandoBarbeiros, setCarregandoBarbeiros] =
-    useState(true);
+  const [carregandoBarbeiros, setCarregandoBarbeiros] = useState(true);
 
   const [msgSucesso, setMsgSucesso] = useState("");
   const [msgErro, setMsgErro] = useState("");
@@ -88,6 +88,8 @@ export default function AgendaPage() {
   const [nomeUser, setNomeUser] = useState("");
 
   const [alertaFila, setAlertaFila] = useState(null);
+  const [notificacaoPendente, setNotificacaoPendente] = useState(null);
+  const [visualizandoNotificacao, setVisualizandoNotificacao] = useState(false);
 
   // CARREGAR NOME DO USUÁRIO
   useEffect(() => {
@@ -99,10 +101,7 @@ export default function AgendaPage() {
 
         setNomeUser(usuarioObjeto.usuario || "");
       } catch (erro) {
-        console.error(
-          "Erro ao analisar os dados do usuário:",
-          erro
-        );
+        console.error("Erro ao analisar os dados do usuário:", erro);
       }
     }
   }, []);
@@ -171,23 +170,74 @@ export default function AgendaPage() {
 
   // HORÁRIOS DISPONÍVEIS
   // Começa vazio até a consulta ser realizada
-  const [
-    horariosDisponiveis,
-    setHorariosDisponiveis,
-  ] = useState([]);
+  const [horariosDisponiveis, setHorariosDisponiveis] = useState([]);
+
+
+// ============================================
+// CONSULTAR NOTIFICAÇÕES PENDENTES
+// ============================================
+useEffect(() => {
+  let ativo = true;
+
+  async function buscarNotificacaoPendente() {
+    try {
+      const token = localStorage.getItem("token");
+
+      if (!token) return;
+
+      const resposta = await fetch(
+        `${API_URL}/agendamentos/notificacao-pendente`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          cache: "no-store",
+        }
+      );
+
+      if (!resposta.ok) {
+        throw new Error(
+          "Não foi possível consultar a notificação."
+        );
+      }
+
+      const dados = await resposta.json();
+
+      if (ativo) {
+        setNotificacaoPendente(dados.notificacao ?? null);
+
+        console.log(
+          "Notificação pendente:",
+          dados.notificacao
+        );
+      }
+    } catch (erro) {
+      console.error(
+        "Erro ao consultar notificação pendente:",
+        erro
+      );
+    }
+  }
+
+  buscarNotificacaoPendente();
+
+  return () => {
+    ativo = false;
+  };
+}, []);
+
 
   // VERIFICAR STATUS DA FILA
   useEffect(() => {
-    const agendamentoId = localStorage.getItem(
-      "id_agendamento"
-    );
+    const agendamentoId = localStorage.getItem("id_agendamento");
 
     if (!agendamentoId) return;
 
     const checarStatusFila = async () => {
       try {
         const resposta = await fetch(
-          `${API_URL}/agendamentos/${agendamentoId}/status`
+          `${API_URL}/agendamentos/${agendamentoId}/status`,
         );
 
         if (!resposta.ok) {
@@ -206,10 +256,7 @@ export default function AgendaPage() {
           dados.status === "em_atendimento" &&
           dados.minutos_passados !== null
         ) {
-          const minutos = Math.max(
-            0,
-            dados.minutos_passados
-          );
+          const minutos = Math.max(0, dados.minutos_passados);
 
           if (minutos <= 15) {
             setAlertaFila({
@@ -226,10 +273,7 @@ export default function AgendaPage() {
           localStorage.removeItem("id_agendamento");
         }
       } catch (erro) {
-        console.error(
-          "Erro na checagem da fila:",
-          erro
-        );
+        console.error("Erro na checagem da fila:", erro);
 
         localStorage.removeItem("id_agendamento");
       }
@@ -268,13 +312,11 @@ export default function AgendaPage() {
           `${API_URL}/agendamentos/horarios?${params.toString()}`,
           {
             cache: "no-store",
-          }
+          },
         );
 
         if (!resposta.ok) {
-          throw new Error(
-            "Não foi possível consultar os horários."
-          );
+          throw new Error("Não foi possível consultar os horários.");
         }
 
         const dados = await resposta.json();
@@ -282,35 +324,25 @@ export default function AgendaPage() {
         console.log("HORÁRIOS DA API:", dados);
 
         if (!Array.isArray(dados)) {
-          throw new Error(
-            "Formato inválido dos horários retornados."
-          );
+          throw new Error("Formato inválido dos horários retornados.");
         }
 
         if (active) {
-          const horariosAtualizados = horariosFixos.map(
-            (hora) => ({
-              hora,
-              ocupado: dados.includes(hora),
-            })
-          );
+          const horariosAtualizados = horariosFixos.map((hora) => ({
+            hora,
+            ocupado: dados.includes(hora),
+          }));
 
           setHorariosDisponiveis(horariosAtualizados);
         }
       } catch (erro) {
-        console.error(
-          "Erro ao buscar horários:",
-          erro
-        );
+        console.error("Erro ao buscar horários:", erro);
 
         if (active) {
           // Não libera horários se a API falhar
           setHorariosDisponiveis([]);
 
-          setMsgErro(
-            erro.message ||
-              "Erro ao consultar os horários."
-          );
+          setMsgErro(erro.message || "Erro ao consultar os horários.");
         }
       } finally {
         if (active) {
@@ -338,38 +370,26 @@ export default function AgendaPage() {
       try {
         const token = localStorage.getItem("token");
 
-        const resposta = await fetch(
-          `${API_URL}/barbeiros/`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          }
-        );
+        const resposta = await fetch(`${API_URL}/barbeiros/`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
 
         if (!resposta.ok) {
-          throw new Error(
-            "Não foi possível carregar os barbeiros."
-          );
+          throw new Error("Não foi possível carregar os barbeiros.");
         }
 
         const dados = await resposta.json();
 
         if (ativo) {
-          setBarbeiros(
-            Array.isArray(dados) ? dados : []
-          );
+          setBarbeiros(Array.isArray(dados) ? dados : []);
         }
       } catch (erro) {
-        console.error(
-          "Erro ao buscar barbeiros:",
-          erro
-        );
+        console.error("Erro ao buscar barbeiros:", erro);
 
         if (ativo) {
-          setMsgErro(
-            "Não foi possível carregar os barbeiros."
-          );
+          setMsgErro("Não foi possível carregar os barbeiros.");
         }
       } finally {
         if (ativo) {
@@ -385,6 +405,47 @@ export default function AgendaPage() {
     };
   }, []);
 
+
+// ============================================
+// CONFIRMAR VISUALIZAÇÃO DA NOTIFICAÇÃO
+// ============================================
+const handleVisualizarNotificacao = async () => {
+  if (!notificacaoPendente?.id) return;
+
+  try {
+    const token = localStorage.getItem("token");
+
+    if (!token) return;
+
+    const resposta = await fetch(
+      `${API_URL}/agendamentos/notificacoes/${notificacaoPendente.id}/visualizar`,
+      {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    if (!resposta.ok) {
+      throw new Error(
+        "Não foi possível confirmar a visualização."
+      );
+    }
+
+    const dados = await resposta.json();
+
+    console.log("Notificação visualizada:", dados);
+
+    setNotificacaoPendente(null);
+  } catch (erro) {
+    console.error(
+      "Erro ao visualizar notificação:",
+      erro
+    );
+  }
+};
+
   // ============================================
   // REALIZAR AGENDAMENTO
   // ============================================
@@ -395,29 +456,18 @@ export default function AgendaPage() {
     setMsgSucesso("");
 
     // Valida campos obrigatórios
-    if (
-      !data ||
-      !horarioSelecionado ||
-      !servico ||
-      !barbeiro
-    ) {
-      setMsgErro(
-        "Escolha uma data, horário, serviço e barbeiro!"
-      );
+    if (!data || !horarioSelecionado || !servico || !barbeiro) {
+      setMsgErro("Escolha uma data, horário, serviço e barbeiro!");
       return;
     }
 
     // Impede agendamento sem disponibilidade validada
     const horarioLivre = horariosDisponiveis.some(
-      (item) =>
-        item.hora === horarioSelecionado &&
-        !item.ocupado
+      (item) => item.hora === horarioSelecionado && !item.ocupado,
     );
 
     if (carregando || !horarioLivre) {
-      setMsgErro(
-        "Aguarde a consulta e escolha um horário disponível."
-      );
+      setMsgErro("Aguarde a consulta e escolha um horário disponível.");
       return;
     }
 
@@ -425,32 +475,28 @@ export default function AgendaPage() {
       const token = localStorage.getItem("token");
 
       const [ano, mes, dia] = data.split("-");
-      const [horaSel, minutoSel] =
-        horarioSelecionado.split(":");
+      const [horaSel, minutoSel] = horarioSelecionado.split(":");
 
       const dataLocal = new Date(
         Number(ano),
         Number(mes) - 1,
         Number(dia),
         Number(horaSel),
-        Number(minutoSel)
+        Number(minutoSel),
       );
 
-      const resposta = await fetch(
-        `${API_URL}/agendamentos/`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            horario: dataLocal.toISOString(),
-            servico_id: Number(servico),
-            barber_id: barbeiro,
-          }),
-        }
-      );
+      const resposta = await fetch(`${API_URL}/agendamentos/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          horario: dataLocal.toISOString(),
+          servico_id: Number(servico),
+          barber_id: barbeiro,
+        }),
+      });
 
       if (!resposta.ok) {
         const erroBackend = await resposta.json();
@@ -460,8 +506,7 @@ export default function AgendaPage() {
         setMsgErro(
           Array.isArray(erroBackend.detail)
             ? erroBackend.detail[0].msg
-            : erroBackend.detail ||
-                "Erro ao realizar agendamento"
+            : erroBackend.detail || "Erro ao realizar agendamento",
         );
 
         return;
@@ -469,15 +514,10 @@ export default function AgendaPage() {
 
       const dadosSucesso = await resposta.json();
 
-      setMsgSucesso(
-        "Agendamento realizado com sucesso!"
-      );
+      setMsgSucesso("Agendamento realizado com sucesso!");
 
       // Armazena ID do agendamento
-      localStorage.setItem(
-        "id_agendamento",
-        dadosSucesso.agendamento_id
-      );
+      localStorage.setItem("id_agendamento", dadosSucesso.agendamento_id);
 
       // Limpa formulário
       setData("");
@@ -490,17 +530,12 @@ export default function AgendaPage() {
         router.push("/fila");
       }, 2000);
     } catch (erro) {
-      console.error(
-        "Erro ao realizar agendamento:",
-        erro
-      );
+      console.error("Erro ao realizar agendamento:", erro);
 
-      setMsgErro(
-        "Erro ao conectar com o servidor"
-      );
+      setMsgErro("Erro ao conectar com o servidor");
     }
   };
-
+  console.log("1 - AgendaPage:", notificacaoPendente);
   // ============================================
   // RENDERIZAÇÃO
   // ============================================
@@ -522,6 +557,8 @@ export default function AgendaPage() {
       msgSucesso={msgSucesso}
       handleAgendar={handleAgendar}
       alertaFila={alertaFila}
+      notificacaoPendente={notificacaoPendente}
+      onVisualizarNotificacao={handleVisualizarNotificacao}
       nomeUser={nomeUser}
       menuAberto={menuAberto}
       alternarMenu={alternarMenu}
