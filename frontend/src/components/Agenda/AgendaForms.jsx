@@ -21,9 +21,10 @@ export default function AgendaForm({
   setBarbeiro,
   barbeiros,
   carregandoBarbeiros,
-  alertaFila,
   notificacaoPendente,
   onVisualizarNotificacao,
+  visualizandoNotificacao,
+  erroNotificacao,
   servicos = [],
   horarios = [],
   horarioSelecionado,
@@ -134,40 +135,36 @@ export default function AgendaForm({
                       Você pode realizar um novo agendamento.
                     </p>
 
+                    {erroNotificacao && (
+                      <div
+                        role="alert"
+                        className="mt-3 p-3 rounded-xl bg-red-50
+               border border-red-200
+               text-red-700 text-sm"
+                      >
+                        {erroNotificacao}
+                      </div>
+                    )}
+
                     <div className="flex justify-end mt-4">
                       <button
                         type="button"
                         onClick={onVisualizarNotificacao}
+                        disabled={visualizandoNotificacao}
                         className="bg-amber-600 hover:bg-amber-700
                text-white px-4 py-2 rounded-xl
                text-sm font-semibold transition
                duration-200 active:scale-95"
                       >
-                        Entendi
+                        {visualizandoNotificacao ? 
+                        "confirmando..." : erroNotificacao ? "Tentar novamente" : "Entendi"}
                       </button>
                     </div>
                   </div>
                 </div>
               </div>
             )}
-
-            {/* ALERTA */}
-            {!notificacaoPendente && alertaFila && (
-              <div
-                className={`
-                w-full max-w-md mx-auto mb-6 p-4 rounded-xl
-                text-center border font-medium text-sm animate-pulse
-                ${
-                  alertaFila.tipo === "chamado"
-                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
-                    : "bg-amber-500/10 border-amber-500/30 text-amber-400"
-                }
-              `}
-              >
-                {alertaFila.mensagem}
-              </div>
-            )}
-
+  
             <h1 className="text-3xl sm:text-4xl font-bold text-gray-800">
               Agendamento
             </h1>

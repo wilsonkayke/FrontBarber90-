@@ -25,9 +25,10 @@ function AgendaContent({
   msgErro,
   msgSucesso,
   handleAgendar,
-  alertaFila,
   notificacaoPendente,
   onVisualizarNotificacao,
+  visualizandoNotificacao,
+  erroNotificacao,
   nomeUser,
   menuAberto,
   alternarMenu,
@@ -56,9 +57,10 @@ function AgendaContent({
       msgSucesso={msgSucesso}
       handleAgendar={handleAgendar}
       exit={() => {}}
-      alertaFila={alertaFila}
       notificacaoPendente={notificacaoPendente}
       onVisualizarNotificacao={onVisualizarNotificacao}
+      visualizandoNotificacao={visualizandoNotificacao}
+      erroNotificacao={erroNotificacao}
       nomeUser={nomeUser}
       isOpen={menuAberto}
       onClose={alternarMenu}
@@ -87,9 +89,9 @@ export default function AgendaPage() {
 
   const [nomeUser, setNomeUser] = useState("");
 
-  const [alertaFila, setAlertaFila] = useState(null);
   const [notificacaoPendente, setNotificacaoPendente] = useState(null);
   const [visualizandoNotificacao, setVisualizandoNotificacao] = useState(false);
+  const [erroNotificacao, setErroNotificacao] = useState("");
 
   // CARREGAR NOME DO USUÁRIO
   useEffect(() => {
@@ -172,21 +174,67 @@ export default function AgendaPage() {
   // Começa vazio até a consulta ser realizada
   const [horariosDisponiveis, setHorariosDisponiveis] = useState([]);
 
+  // ============================================
+  // CONSULTAR NOTIFICAÇÕES PENDENTES
+  // ============================================
+  useEffect(() => {
+    let ativo = true;
 
-// ============================================
-// CONSULTAR NOTIFICAÇÕES PENDENTES
+    async function buscarNotificacaoPendente() {
+      try {
+        const token = localStorage.getItem("token");
+
+        if (!token) return;
+
+        const resposta = await fetch(
+          `${API_URL}/agendamentos/notificacao-pendente`,
+          {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            cache: "no-store",
+          },
+        );
+
+        if (!resposta.ok) {
+          throw new Error("Não foi possível consultar a notificação.");
+        }
+
+        const dados = await resposta.json();
+
+        if (ativo) {
+          setNotificacaoPendente(dados.notificacao ?? null);
+          {/** 
+          console.log("Notificação pendente:", dados.notificacao);
+          */}
+        }
+      } catch (erro) {
+        console.error("Erro ao consultar notificação pendente:", erro);
+      }
+    }
+
+    buscarNotificacaoPendente();
+
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
+  // ============================================
+// VERIFICAR AGENDAMENTO ATIVO DO CLIENTE
 // ============================================
 useEffect(() => {
   let ativo = true;
 
-  async function buscarNotificacaoPendente() {
+  const verificarAgendamentoAtivo = async () => {
     try {
       const token = localStorage.getItem("token");
 
       if (!token) return;
 
       const resposta = await fetch(
-        `${API_URL}/agendamentos/notificacao-pendente`,
+        `${API_URL}/agendamentos/meu-agendamento`,
         {
           method: "GET",
           headers: {
@@ -198,89 +246,43 @@ useEffect(() => {
 
       if (!resposta.ok) {
         throw new Error(
-          "Não foi possível consultar a notificação."
+          "Não foi possível consultar o agendamento ativo."
         );
       }
 
       const dados = await resposta.json();
 
-      if (ativo) {
-        setNotificacaoPendente(dados.notificacao ?? null);
+      if (!ativo) return;
 
-        console.log(
-          "Notificação pendente:",
-          dados.notificacao
-        );
+      const agendamento = dados.agendamento;
+
+      const statusAtivos = [
+        "agendado",
+        "chamado",
+        "em_atendimento",
+      ];
+
+      if (
+        agendamento &&
+        statusAtivos.includes(agendamento.status)
+      ) {
+        router.replace("/fila");
       }
+
     } catch (erro) {
       console.error(
-        "Erro ao consultar notificação pendente:",
+        "Erro ao verificar agendamento ativo:",
         erro
       );
     }
-  }
+  };
 
-  buscarNotificacaoPendente();
+  verificarAgendamentoAtivo();
 
   return () => {
     ativo = false;
   };
-}, []);
-
-
-  // VERIFICAR STATUS DA FILA
-  useEffect(() => {
-    const agendamentoId = localStorage.getItem("id_agendamento");
-
-    if (!agendamentoId) return;
-
-    const checarStatusFila = async () => {
-      try {
-        const resposta = await fetch(
-          `${API_URL}/agendamentos/${agendamentoId}/status`,
-        );
-
-        if (!resposta.ok) {
-          localStorage.removeItem("id_agendamento");
-          return;
-        }
-
-        const dados = await resposta.json();
-
-        if (dados.status === "agendado") {
-          router.push("/fila");
-          return;
-        }
-
-        if (
-          dados.status === "em_atendimento" &&
-          dados.minutos_passados !== null
-        ) {
-          const minutos = Math.max(0, dados.minutos_passados);
-
-          if (minutos <= 15) {
-            setAlertaFila({
-              mensagem: `🚨 Corre! Você foi chamado há ${minutos} minutos. Se desloque até a barbearia! (75)9 9293-9090`,
-              tipo: "chamado",
-            });
-          } else {
-            setAlertaFila({
-              mensagem: `⚠️ Você foi chamado anteriormente (há ${minutos} minutos), mas o tempo limite de espera expirou.`,
-              tipo: "atraso",
-            });
-          }
-
-          localStorage.removeItem("id_agendamento");
-        }
-      } catch (erro) {
-        console.error("Erro na checagem da fila:", erro);
-
-        localStorage.removeItem("id_agendamento");
-      }
-    };
-
-    checarStatusFila();
-  }, [router]);
+}, [router]);
 
   // ============================================
   // CONSULTAR HORÁRIOS OCUPADOS POR BARBEIRO
@@ -320,8 +322,9 @@ useEffect(() => {
         }
 
         const dados = await resposta.json();
-
+        {/** 
         console.log("HORÁRIOS DA API:", dados);
+        */}
 
         if (!Array.isArray(dados)) {
           throw new Error("Formato inválido dos horários retornados.");
@@ -405,46 +408,103 @@ useEffect(() => {
     };
   }, []);
 
+  // ============================================
+  // CONFIRMAR VISUALIZAÇÃO DA NOTIFICAÇÃO
+  // ============================================
 
-// ============================================
-// CONFIRMAR VISUALIZAÇÃO DA NOTIFICAÇÃO
-// ============================================
-const handleVisualizarNotificacao = async () => {
-  if (!notificacaoPendente?.id) return;
-
-  try {
-    const token = localStorage.getItem("token");
-
-    if (!token) return;
-
-    const resposta = await fetch(
-      `${API_URL}/agendamentos/notificacoes/${notificacaoPendente.id}/visualizar`,
-      {
-        method: "PATCH",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    );
-
-    if (!resposta.ok) {
-      throw new Error(
-        "Não foi possível confirmar a visualização."
-      );
+  const handleVisualizarNotificacao = async () => {
+    if (!notificacaoPendente?.id || visualizandoNotificacao) {
+      return;
     }
 
-    const dados = await resposta.json();
+    setErroNotificacao("");
 
-    console.log("Notificação visualizada:", dados);
+    try {
+      const token = localStorage.getItem("token");
 
-    setNotificacaoPendente(null);
-  } catch (erro) {
-    console.error(
-      "Erro ao visualizar notificação:",
-      erro
-    );
-  }
-};
+      if (!token) {
+        setErroNotificacao(
+          "Sua sessão não está disponível. Faça login novamente.",
+        );
+        return;
+      }
+
+      setVisualizandoNotificacao(true);
+
+      const resposta = await fetch(
+        `${API_URL}/agendamentos/notificacoes/${notificacaoPendente.id}/visualizar`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (resposta.status === 401) {
+        setErroNotificacao("Sua sessão expirou. Faça login novamente.");
+        return;
+      }
+
+      if (resposta.status === 403) {
+        setErroNotificacao(
+          "Você não possui permissão para realizar esta operação.",
+        );
+        return;
+      }
+
+      if (resposta.status === 404) {
+        const consulta = await fetch(
+          `${API_URL}/agendamentos/notificacao-pendente`,
+          {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            cache: "no-store",
+          },
+        );
+
+        if (!consulta.ok) {
+          setErroNotificacao(
+            "Não foi possível atualizar a notificação. Tente novamente.",
+          );
+          return;
+        }
+
+        const dadosAtualizados = await consulta.json();
+
+        setNotificacaoPendente(dadosAtualizados.notificacao ?? null);
+
+        setErroNotificacao("");
+
+        return;
+      }
+
+      if (!resposta.ok) {
+        setErroNotificacao(
+          "Não foi possível confirmar a visualização. Tente novamente.",
+        );
+        return;
+      }
+
+      const dados = await resposta.json();
+
+      {/** 
+      console.log("Notificação visualizada:", dados);
+      */}
+
+      setNotificacaoPendente(null);
+    } catch (erro) {
+      console.error("Erro ao visualizar notificação:", erro);
+
+      setErroNotificacao(
+        "Não foi possível comunicar com o servidor. Tente novamente.",
+      );
+    } finally {
+      setVisualizandoNotificacao(false);
+    }
+  };
 
   // ============================================
   // REALIZAR AGENDAMENTO
@@ -510,15 +570,10 @@ const handleVisualizarNotificacao = async () => {
         );
 
         return;
-      }
+      } 
 
-      const dadosSucesso = await resposta.json();
-
-      setMsgSucesso("Agendamento realizado com sucesso!");
-
-      // Armazena ID do agendamento
-      localStorage.setItem("id_agendamento", dadosSucesso.agendamento_id);
-
+      setMsgSucesso("Agendamento realizado com sucesso!");  
+      
       // Limpa formulário
       setData("");
       setHorarioSelecionado("");
@@ -534,8 +589,7 @@ const handleVisualizarNotificacao = async () => {
 
       setMsgErro("Erro ao conectar com o servidor");
     }
-  };
-  console.log("1 - AgendaPage:", notificacaoPendente);
+  }; 
   // ============================================
   // RENDERIZAÇÃO
   // ============================================
@@ -556,9 +610,10 @@ const handleVisualizarNotificacao = async () => {
       msgErro={msgErro}
       msgSucesso={msgSucesso}
       handleAgendar={handleAgendar}
-      alertaFila={alertaFila}
       notificacaoPendente={notificacaoPendente}
       onVisualizarNotificacao={handleVisualizarNotificacao}
+      visualizandoNotificacao={visualizandoNotificacao}
+      erroNotificacao={erroNotificacao}
       nomeUser={nomeUser}
       menuAberto={menuAberto}
       alternarMenu={alternarMenu}

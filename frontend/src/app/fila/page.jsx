@@ -175,13 +175,14 @@ export default function FilaPage() {
 
         try {
           const mensagem = JSON.parse(event.data);
-
+          {/** 
           console.log("Evento WebSocket CLIENTE:", mensagem);
-
+          */}
           // Evento coletivo de atualização da fila
           if (mensagem.tipo === "fila_atualizada") {
+            {/** 
             console.log("Atualizando posição na fila...");
-
+            */}
             await carregarFila();
 
             return;

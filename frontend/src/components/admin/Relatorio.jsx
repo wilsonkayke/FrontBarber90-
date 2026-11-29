@@ -1,4 +1,4 @@
- "use client";
+"use client";
 
 import React from "react";
 import {
@@ -33,11 +33,10 @@ export default function Relatorio({
   // DADOS DOS SERVIÇOS
   // =====================================================
 
-  const dadosGraficoServicos = dadosRelatorio.reduce(
-  (acumulado, dia) => {
+  const dadosGraficoServicos = dadosRelatorio.reduce((acumulado, dia) => {
     dia.servicos?.forEach((servico) => {
       const existente = acumulado.find(
-        (item) => item.servico_id === servico.servico_id
+        (item) => item.servico_id === servico.servico_id,
       );
 
       if (existente) {
@@ -48,32 +47,29 @@ export default function Relatorio({
           quantidade: servico.total,
           nome:
             servicos.find(
-              (item) => Number(item.id) === Number(servico.servico_id)
+              (item) => Number(item.id) === Number(servico.servico_id),
             )?.nome || "Serviço desconhecido",
         });
       }
     });
 
     return acumulado;
-  },
-  []
-);
+  }, []);
 
   // =====================================================
   // DADOS PARA O GRÁFICO DE MOVIMENTO POR DIA
   // =====================================================
 
   const dadosGraficoMovimento = dadosRelatorio.map((item) => ({
-  data: item.data
-    ? item.data.split("-").reverse().slice(0, 2).join("/")
-    : "N/A",
+    data: item.data
+      ? item.data.split("-").reverse().slice(0, 2).join("/")
+      : "N/A",
 
-  atendimentos:
-    (item.total_finalizados || 0) + (item.total_cancelados || 0),
+    atendimentos: (item.total_finalizados || 0) + (item.total_cancelados || 0),
 
-  finalizados: item.total_finalizados || 0,
-  cancelados: item.total_cancelados || 0,
-}));
+    finalizados: item.total_finalizados || 0,
+    cancelados: item.total_cancelados || 0,
+  }));
 
   // =====================================================
   // SERVIÇO MAIS UTILIZADO
@@ -81,9 +77,7 @@ export default function Relatorio({
 
   const servicoMaisUtilizado =
     dadosGraficoServicos.length > 0
-      ? [...dadosGraficoServicos].sort(
-          (a, b) => b.quantidade - a.quantidade
-        )[0]
+      ? [...dadosGraficoServicos].sort((a, b) => b.quantidade - a.quantidade)[0]
       : null;
 
   // =====================================================
@@ -92,12 +86,12 @@ export default function Relatorio({
 
   const totalFinalizados = dadosRelatorio.reduce(
     (total, item) => total + (item.total_finalizados || 0),
-    0
+    0,
   );
 
   const totalCancelados = dadosRelatorio.reduce(
     (total, item) => total + (item.total_cancelados || 0),
-    0
+    0,
   );
 
   // =====================================================
@@ -113,7 +107,6 @@ export default function Relatorio({
 
   return (
     <div className="w-full text-slate-100">
-
       {/* =====================================================
           CABEÇALHO
       ===================================================== */}
@@ -138,7 +131,6 @@ export default function Relatorio({
       ===================================================== */}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-
         {/* HOJE */}
         <div
           className="
@@ -165,9 +157,7 @@ export default function Relatorio({
                 {formatarMoeda(faturamentoHoje)}
               </p>
 
-              <p className="mt-1 text-xs text-slate-500">
-                Faturamento do dia
-              </p>
+              <p className="mt-1 text-xs text-slate-500">Faturamento do dia</p>
             </div>
 
             <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-400/20 bg-emerald-400/10 text-xl">
@@ -202,9 +192,7 @@ export default function Relatorio({
                 {formatarMoeda(faturamentoSemana)}
               </p>
 
-              <p className="mt-1 text-xs text-slate-500">
-                Faturamento semanal
-              </p>
+              <p className="mt-1 text-xs text-slate-500">Faturamento semanal</p>
             </div>
 
             <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-sky-400/20 bg-sky-400/10 text-xl">
@@ -239,9 +227,7 @@ export default function Relatorio({
                 {formatarMoeda(faturamentoMes)}
               </p>
 
-              <p className="mt-1 text-xs text-slate-500">
-                Faturamento mensal
-              </p>
+              <p className="mt-1 text-xs text-slate-500">Faturamento mensal</p>
             </div>
 
             <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-violet-400/20 bg-violet-400/10 text-xl">
@@ -293,7 +279,6 @@ export default function Relatorio({
       ===================================================== */}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-
         <div className="rounded-2xl border border-white/10 bg-slate-900/90 p-5 shadow-xl">
           <p className="text-xs font-bold tracking-widest text-slate-400">
             FINALIZADOS
@@ -382,7 +367,6 @@ export default function Relatorio({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
-
           <div>
             <label className="mb-2 block text-xs font-semibold text-slate-400">
               Data inicial
@@ -512,7 +496,6 @@ export default function Relatorio({
       ===================================================== */}
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
-
         {/* SERVIÇOS */}
         <div
           className="
@@ -578,7 +561,11 @@ export default function Relatorio({
                       color: "#fff",
                     }}
                     formatter={(value) => [
-                      `${value} atendimento(s)`,
+                      `${value} ${
+                        filtroStatus === "cancelados"
+                          ? "cancelado(s)"
+                          : "atendimento(s)"
+                      }`,
                       "Quantidade",
                     ]}
                   />
@@ -663,10 +650,7 @@ export default function Relatorio({
                       borderRadius: "12px",
                       color: "#fff",
                     }}
-                    formatter={(value) => [
-                      `${value} atendimento(s)`,
-                      "Total",
-                    ]}
+                    formatter={(value) => [`${value} atendimento(s)`, "Total"]}
                   />
 
                   <Line
@@ -722,7 +706,6 @@ export default function Relatorio({
 
         <div className="w-full overflow-x-auto">
           <table className="w-full min-w-[700px] text-left">
-
             <thead>
               <tr className="border-b border-white/10 bg-slate-800/80 text-xs uppercase tracking-wider text-slate-400">
                 <th className="px-5 py-4">#</th>
@@ -746,7 +729,6 @@ export default function Relatorio({
             <tbody>
               {dadosRelatorio.length > 0 ? (
                 dadosRelatorio.map((item, index) => {
-
                   const servicosDoDia =
                     item.servicos
                       ?.filter((servicoItem) => {
@@ -763,15 +745,13 @@ export default function Relatorio({
                       .map((servicoItem) => {
                         const servicoEncontrado = servicos.find(
                           (s) =>
-                            Number(s.id) ===
-                            Number(servicoItem.servico_id)
+                            Number(s.id) === Number(servicoItem.servico_id),
                         );
 
                         return {
                           ...servicoItem,
                           nome:
-                            servicoEncontrado?.nome ||
-                            "Serviço não encontrado",
+                            servicoEncontrado?.nome || "Serviço não encontrado",
                         };
                       }) || [];
 
@@ -799,11 +779,10 @@ export default function Relatorio({
                       <td className="px-5 py-4">
                         {servicosDoDia.length > 0 ? (
                           <div className="flex flex-wrap gap-2">
-                            {servicosDoDia.map(
-                              (servico, indexServico) => (
-                                <span
-                                  key={`${servico.servico_id}-${servico.status}-${indexServico}`}
-                                  className="
+                            {servicosDoDia.map((servico, indexServico) => (
+                              <span
+                                key={`${servico.servico_id}-${servico.status}-${indexServico}`}
+                                className="
                                     inline-flex items-center gap-2
                                     rounded-xl
                                     border border-white/10
@@ -812,19 +791,16 @@ export default function Relatorio({
                                     text-xs font-semibold
                                     text-slate-300
                                   "
-                                >
-                                  <span className="text-sky-400">
-                                    ✂
-                                  </span>
+                              >
+                                <span className="text-sky-400">✂</span>
 
-                                  {servico.nome}
+                                {servico.nome}
 
-                                  <span className="rounded-md bg-slate-700 px-1.5 py-0.5 text-slate-200">
-                                    {servico.total}
-                                  </span>
+                                <span className="rounded-md bg-slate-700 px-1.5 py-0.5 text-slate-200">
+                                  {servico.total}
                                 </span>
-                              )
-                            )}
+                              </span>
+                            ))}
                           </div>
                         ) : (
                           <span className="text-sm text-slate-600">
@@ -853,10 +829,7 @@ export default function Relatorio({
                 })
               ) : (
                 <tr>
-                  <td
-                    colSpan={5}
-                    className="px-5 py-12 text-center"
-                  >
+                  <td colSpan={5} className="px-5 py-12 text-center">
                     <p className="text-sm font-semibold text-slate-400">
                       Nenhum dado encontrado para este filtro.
                     </p>

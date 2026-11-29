@@ -238,7 +238,7 @@ socket.onmessage = async (event) => {
       }
 
       const data = await response.json();
-
+      {/* 
       console.log("Dados do dashboard carregados:", data);
 
       console.log(
@@ -249,6 +249,7 @@ socket.onmessage = async (event) => {
           status: ag.status,
         }))
       );
+      */}
 
       setDashboard(data);
 

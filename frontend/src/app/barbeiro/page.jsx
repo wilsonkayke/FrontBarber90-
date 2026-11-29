@@ -192,8 +192,9 @@ export default function Barbeiro() {
     const socket = new WebSocket(`${WS_URL}/ws/barbeiro`);
 
     socket.onopen = () => {
+      {/** 
       console.log("WebSocket do barbeiro conectado.");
-
+      */}
       socket.send(
         JSON.stringify({
           token: token,
@@ -205,42 +206,49 @@ export default function Barbeiro() {
       try {
         const mensagem = JSON.parse(event.data);
 
+        {/** 
         console.log("Evento recebido pelo WebSocket BARBEIRO:", mensagem);
-
+        */}
         switch (mensagem.tipo) {
           case "novo_agendamento":
+            {/** 
             console.log("Novo agendamento recebido:", mensagem.agendamento_id);
-
+            */}
             await buscarAtendimentos();
             break;
 
           case "prazo_expirado":
+            {/** 
             console.log("Cliente não compareceu:", mensagem.agendamento_id);
-
+            */}
             await buscarAtendimentos();
             break;
 
           case "cliente_desistiu":
+            {/** 
             console.log("Cliente desistiu:", mensagem.agendamento_id);
-
+            */}
             await buscarAtendimentos();
             break;
 
           case "cliente_chamado":
+            {/** 
             console.log("Cliente chamado:", mensagem.agendamento_id);
-
+            */}
             await buscarAtendimentos();
             break;
 
           case "presenca_confirmada":
+            {/** 
             console.log("Presença confirmada:", mensagem.agendamento_id);
-
+            */}
             await buscarAtendimentos();
             break;
 
           case "atendimento_finalizado":
+            {/** 
             console.log("Atendimento finalizado:", mensagem.agendamento_id);
-
+            */}
             await Promise.all([
               buscarAtendimentos(),
               buscarRelatorio(),

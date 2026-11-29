@@ -8,10 +8,10 @@ import { useAuth } from "../AuthContext/AuthContext";
 export default function AgendaRelatorio({ dados, nomeUsuario }) {
   const { usuario } = useAuth();
 
-  console.log("USUÁRIO DO AUTH CONTEXT:", usuario);
+  //console.log("USUÁRIO DO AUTH CONTEXT:", usuario);
 
   useEffect(() => {
-    console.log("LOCALSTORAGE USER:", localStorage.getItem("user"));
+    //console.log("LOCALSTORAGE USER:", localStorage.getItem("user"));
   }, []);
 
   if (!dados) {

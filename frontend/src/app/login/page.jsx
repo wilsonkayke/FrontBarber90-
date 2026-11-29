@@ -151,19 +151,12 @@ const gerenciarRedirecionamentoPosLogin = async (user) => {
       if (!req.ok) {
         setMsgErro(data.detail || "Erro login Google");
         return;
-      }
-
-      // 🔑 AJUSTE GOOGLE: Preserva o id_agendamento caso ele exista
-      const idSalvo = localStorage.getItem("id_agendamento");
+      } 
 
       localStorage.clear();
 
       localStorage.setItem("token", data.access_token);
-      localStorage.setItem("user", JSON.stringify(data.user));
-
-      if (idSalvo) {
-          localStorage.setItem("id_agendamento", idSalvo);
-      }
+      localStorage.setItem("user", JSON.stringify(data.user));  
 
       // Dispara o redirecionamento inteligente
       await gerenciarRedirecionamentoPosLogin(data.user);
@@ -195,21 +188,13 @@ const gerenciarRedirecionamentoPosLogin = async (user) => {
           setMsgErro(data.detail || "Email ou senha inválidos");
         }
         return;
-      }
-
-      // 🔑 MODIFICAÇÃO CIRÚRGICA AQUI:
-      // Em vez de dar um clear total e apagar a nossa fila, nós guardamos o ID antes de limpar
-      const idFilaExistente = localStorage.getItem("id_agendamento");
+      } 
 
       localStorage.clear(); // Limpa tokens velhos
 
       localStorage.setItem("token", data.access_token);
       localStorage.setItem("user", JSON.stringify(data.user));
-      localStorage.setItem("role", data.user.role);
-
-      if (idFilaExistente) {
-        localStorage.setItem("id_agendamento", idFilaExistente);
-      }
+      localStorage.setItem("role", data.user.role); 
 
       setMsgSucesso("Login realizado com sucesso!");
 
