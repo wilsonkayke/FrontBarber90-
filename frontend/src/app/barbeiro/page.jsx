@@ -191,10 +191,7 @@ export default function Barbeiro() {
 
     const socket = new WebSocket(`${WS_URL}/ws/barbeiro`);
 
-    socket.onopen = () => {
-      {/** 
-      console.log("WebSocket do barbeiro conectado.");
-      */}
+    socket.onopen = () => { 
       socket.send(
         JSON.stringify({
           token: token,
@@ -204,51 +201,30 @@ export default function Barbeiro() {
 
     socket.onmessage = async (event) => {
       try {
-        const mensagem = JSON.parse(event.data);
-
-        {/** 
-        console.log("Evento recebido pelo WebSocket BARBEIRO:", mensagem);
-        */}
+        const mensagem = JSON.parse(event.data); 
+ 
         switch (mensagem.tipo) {
-          case "novo_agendamento":
-            {/** 
-            console.log("Novo agendamento recebido:", mensagem.agendamento_id);
-            */}
+          case "novo_agendamento": 
             await buscarAtendimentos();
             break;
 
-          case "prazo_expirado":
-            {/** 
-            console.log("Cliente não compareceu:", mensagem.agendamento_id);
-            */}
+          case "prazo_expirado": 
             await buscarAtendimentos();
             break;
 
-          case "cliente_desistiu":
-            {/** 
-            console.log("Cliente desistiu:", mensagem.agendamento_id);
-            */}
+          case "cliente_desistiu": 
             await buscarAtendimentos();
             break;
 
-          case "cliente_chamado":
-            {/** 
-            console.log("Cliente chamado:", mensagem.agendamento_id);
-            */}
+          case "cliente_chamado": 
             await buscarAtendimentos();
             break;
 
-          case "presenca_confirmada":
-            {/** 
-            console.log("Presença confirmada:", mensagem.agendamento_id);
-            */}
+          case "presenca_confirmada": 
             await buscarAtendimentos();
             break;
 
-          case "atendimento_finalizado":
-            {/** 
-            console.log("Atendimento finalizado:", mensagem.agendamento_id);
-            */}
+          case "atendimento_finalizado": 
             await Promise.all([
               buscarAtendimentos(),
               buscarRelatorio(),
@@ -300,9 +276,7 @@ export default function Barbeiro() {
         console.error("Status HTTP:", response.status);
         console.error("Detalhes do erro:", resultado.detail);
         return;
-      }
-
-      console.log("Cliente chamado:", resultado);
+      } 
 
       await buscarAtendimentos();
     } catch (error) {
@@ -337,9 +311,7 @@ export default function Barbeiro() {
 
         await buscarAtendimentos();
         return;
-      }
-
-      console.log("Presença confirmada:", resultado);
+      } 
 
       await buscarAtendimentos();
     } catch (error) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAgenda } from "../../components/Agenda/AgendaLayout";
 
@@ -92,6 +92,7 @@ export default function AgendaPage() {
   const [notificacaoPendente, setNotificacaoPendente] = useState(null);
   const [visualizandoNotificacao, setVisualizandoNotificacao] = useState(false);
   const [erroNotificacao, setErroNotificacao] = useState("");
+  const notificacaoVersaoRef = useRef(0);
 
   // CARREGAR NOME DO USUÁRIO
   useEffect(() => {
@@ -175,10 +176,12 @@ export default function AgendaPage() {
   const [horariosDisponiveis, setHorariosDisponiveis] = useState([]);
 
   // ============================================
-  // CONSULTAR NOTIFICAÇÕES PENDENTES
+  // CONSULTAR NOTIFICAÇÃO PENDENTE
   // ============================================
   useEffect(() => {
     let ativo = true;
+
+    const versaoConsulta = notificacaoVersaoRef.current;
 
     async function buscarNotificacaoPendente() {
       try {
@@ -203,14 +206,25 @@ export default function AgendaPage() {
 
         const dados = await resposta.json();
 
-        if (ativo) {
-          setNotificacaoPendente(dados.notificacao ?? null);
-          {/** 
-          console.log("Notificação pendente:", dados.notificacao);
-          */}
+        // ============================================
+        // TESTE TEMPORÁRIO 41.4.6.3
+        // ============================================
+
+        await new Promise((resolve) => {
+          setTimeout(resolve, 60000);
+        });
+
+        // ============================================
+        // PROTEÇÃO ORIGINAL
+        // ============================================
+
+        if (ativo && versaoConsulta === notificacaoVersaoRef.current) {
+          setNotificacaoPendente(dados.notificacao ?? null);  
         }
       } catch (erro) {
-        console.error("Erro ao consultar notificação pendente:", erro);
+        if (ativo && versaoConsulta === notificacaoVersaoRef.current) {
+          console.error("Erro ao consultar notificação pendente:", erro);
+        }
       }
     }
 
@@ -222,67 +236,54 @@ export default function AgendaPage() {
   }, []);
 
   // ============================================
-// VERIFICAR AGENDAMENTO ATIVO DO CLIENTE
-// ============================================
-useEffect(() => {
-  let ativo = true;
+  // VERIFICAR AGENDAMENTO ATIVO DO CLIENTE
+  // ============================================
+  useEffect(() => {
+    let ativo = true;
 
-  const verificarAgendamentoAtivo = async () => {
-    try {
-      const token = localStorage.getItem("token");
+    const verificarAgendamentoAtivo = async () => {
+      try {
+        const token = localStorage.getItem("token");
 
-      if (!token) return;
+        if (!token) return;
 
-      const resposta = await fetch(
-        `${API_URL}/agendamentos/meu-agendamento`,
-        {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${token}`,
+        const resposta = await fetch(
+          `${API_URL}/agendamentos/meu-agendamento`,
+          {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            cache: "no-store",
           },
-          cache: "no-store",
-        }
-      );
-
-      if (!resposta.ok) {
-        throw new Error(
-          "Não foi possível consultar o agendamento ativo."
         );
+
+        if (!resposta.ok) {
+          throw new Error("Não foi possível consultar o agendamento ativo.");
+        }
+
+        const dados = await resposta.json();
+
+        if (!ativo) return;
+
+        const agendamento = dados.agendamento;
+
+        const statusAtivos = ["agendado", "chamado", "em_atendimento"];
+
+        if (agendamento && statusAtivos.includes(agendamento.status)) {
+          router.replace("/fila");
+        }
+      } catch (erro) {
+        console.error("Erro ao verificar agendamento ativo:", erro);
       }
+    };
 
-      const dados = await resposta.json();
+    verificarAgendamentoAtivo();
 
-      if (!ativo) return;
-
-      const agendamento = dados.agendamento;
-
-      const statusAtivos = [
-        "agendado",
-        "chamado",
-        "em_atendimento",
-      ];
-
-      if (
-        agendamento &&
-        statusAtivos.includes(agendamento.status)
-      ) {
-        router.replace("/fila");
-      }
-
-    } catch (erro) {
-      console.error(
-        "Erro ao verificar agendamento ativo:",
-        erro
-      );
-    }
-  };
-
-  verificarAgendamentoAtivo();
-
-  return () => {
-    ativo = false;
-  };
-}, [router]);
+    return () => {
+      ativo = false;
+    };
+  }, [router]);
 
   // ============================================
   // CONSULTAR HORÁRIOS OCUPADOS POR BARBEIRO
@@ -321,10 +322,7 @@ useEffect(() => {
           throw new Error("Não foi possível consultar os horários.");
         }
 
-        const dados = await resposta.json();
-        {/** 
-        console.log("HORÁRIOS DA API:", dados);
-        */}
+        const dados = await resposta.json(); 
 
         if (!Array.isArray(dados)) {
           throw new Error("Formato inválido dos horários retornados.");
@@ -411,11 +409,17 @@ useEffect(() => {
   // ============================================
   // CONFIRMAR VISUALIZAÇÃO DA NOTIFICAÇÃO
   // ============================================
-
   const handleVisualizarNotificacao = async () => {
     if (!notificacaoPendente?.id || visualizandoNotificacao) {
       return;
     }
+
+    // Captura a versão atual da notificação
+    const versaoOperacao = notificacaoVersaoRef.current;
+
+    // Verifica se a operação continua válida
+    const operacaoValida = () =>
+      versaoOperacao === notificacaoVersaoRef.current;
 
     setErroNotificacao("");
 
@@ -441,6 +445,9 @@ useEffect(() => {
         },
       );
 
+      // Descarta respostas de operações antigas
+      if (!operacaoValida()) return;
+
       if (resposta.status === 401) {
         setErroNotificacao("Sua sessão expirou. Faça login novamente.");
         return;
@@ -465,6 +472,9 @@ useEffect(() => {
           },
         );
 
+        // Verifica novamente após a requisição
+        if (!operacaoValida()) return;
+
         if (!consulta.ok) {
           setErroNotificacao(
             "Não foi possível atualizar a notificação. Tente novamente.",
@@ -473,6 +483,9 @@ useEffect(() => {
         }
 
         const dadosAtualizados = await consulta.json();
+
+        // Protege contra invalidação durante a leitura do JSON
+        if (!operacaoValida()) return;
 
         setNotificacaoPendente(dadosAtualizados.notificacao ?? null);
 
@@ -488,21 +501,25 @@ useEffect(() => {
         return;
       }
 
-      const dados = await resposta.json();
-
-      {/** 
-      console.log("Notificação visualizada:", dados);
-      */}
+      // Invalida consultas anteriores após confirmação
+      notificacaoVersaoRef.current += 1;
 
       setNotificacaoPendente(null);
+      setErroNotificacao("");
+      setVisualizandoNotificacao(false);
     } catch (erro) {
+      // Ignora erros de operações invalidadas
+      if (!operacaoValida()) return;
+
       console.error("Erro ao visualizar notificação:", erro);
 
       setErroNotificacao(
         "Não foi possível comunicar com o servidor. Tente novamente.",
       );
     } finally {
-      setVisualizandoNotificacao(false);
+      if (operacaoValida()) {
+        setVisualizandoNotificacao(false);
+      }
     }
   };
 
@@ -570,10 +587,18 @@ useEffect(() => {
         );
 
         return;
-      } 
+      }
 
-      setMsgSucesso("Agendamento realizado com sucesso!");  
-      
+      setMsgSucesso("Agendamento realizado com sucesso!");
+
+      // Invalida operações anteriores da notificação
+      notificacaoVersaoRef.current += 1;
+
+      // Limpa a notificação anterior
+      setNotificacaoPendente(null);
+      setErroNotificacao("");
+      setVisualizandoNotificacao(false);
+
       // Limpa formulário
       setData("");
       setHorarioSelecionado("");
@@ -581,6 +606,7 @@ useEffect(() => {
       setBarbeiro("");
 
       // Redireciona para a fila
+
       setTimeout(() => {
         router.push("/fila");
       }, 2000);
@@ -589,7 +615,7 @@ useEffect(() => {
 
       setMsgErro("Erro ao conectar com o servidor");
     }
-  }; 
+  };
   // ============================================
   // RENDERIZAÇÃO
   // ============================================

@@ -163,15 +163,9 @@ useEffect(() => {
 socket.onmessage = async (event) => {
   try {
     const mensagem = JSON.parse(event.data);
-
-    console.log("Evento recebido pelo WebSocket:", mensagem);
-
+   
     switch (mensagem.tipo) {
-      case "prazo_expirado":
-        console.log(
-          "Cliente não compareceu:",
-          mensagem.agendamento_id
-        );
+      case "prazo_expirado": 
 
         await carregarDashboard();
         break;
@@ -184,11 +178,7 @@ socket.onmessage = async (event) => {
       case "atendimento_finalizado":
         await carregarDashboard();
         await buscarRelatorio();
-        break;
-
-      case "teste":
-        console.log("Teste WebSocket:", mensagem.mensagem);
-        break;
+        break;  
 
       default:
         console.log(
@@ -238,22 +228,10 @@ socket.onmessage = async (event) => {
       }
 
       const data = await response.json();
-      {/* 
-      console.log("Dados do dashboard carregados:", data);
-
-      console.log(
-        "Agendamentos recebidos:",
-        data.agendamentos?.map((ag) => ({
-          id: ag._id,
-          nome: ag.nome,
-          status: ag.status,
-        }))
-      );
-      */}
+      
 
       setDashboard(data);
-
-      console.log("Dashboard atualizado com sucesso.");
+      
     } catch (error) {
       console.error("Erro ao carregar dashboard:", error);
     }
