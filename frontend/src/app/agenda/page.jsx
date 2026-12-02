@@ -9,6 +9,64 @@ import AgendaRelatorio from "../../components/Agenda/AgendaRelatorio";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+// HORÁRIOS FIXOS DA BARBEARIA
+  const horariosFixos = [
+    "08:00",
+    "08:30",
+    "09:00",
+    "09:30",
+    "10:00",
+    "10:30",
+    "11:00",
+    "11:30",
+    "12:00",
+    "12:30",
+    "13:00",
+    "13:30",
+    "14:00",
+    "14:30",
+    "15:00",
+    "15:30",
+    "16:00",
+    "16:30",
+    "17:00",
+    "17:30",
+  ];
+
+  // SERVIÇOS DA BARBEARIA
+  const servicos = [
+    {
+      id: 1,
+      nome: "Corte de cabelo",
+      duracao: "15 minutos",
+      preco: 30,
+    },
+    {
+      id: 2,
+      nome: "Barba",
+      duracao: "10 minutos",
+      preco: 15,
+    },
+    {
+      id: 3,
+      nome: "Corte e barba",
+      duracao: "20 minutos",
+      preco: 45,
+    },
+    {
+      id: 4,
+      nome: "Corte infantil",
+      duracao: "20 minutos",
+      preco: 25,
+    },
+    {
+      id: 5,
+      nome: "Sobrancelha",
+      duracao: "5 minutos",
+      preco: 5,
+    },
+  ];
+
 function AgendaContent({
   data,
   setData,
@@ -111,65 +169,7 @@ export default function AgendaPage() {
 
   function alternarMenu() {
     setMenuAberto((anterior) => !anterior);
-  }
-
-  // HORÁRIOS FIXOS DA BARBEARIA
-  const horariosFixos = [
-    "08:00",
-    "08:30",
-    "09:00",
-    "09:30",
-    "10:00",
-    "10:30",
-    "11:00",
-    "11:30",
-    "12:00",
-    "12:30",
-    "13:00",
-    "13:30",
-    "14:00",
-    "14:30",
-    "15:00",
-    "15:30",
-    "16:00",
-    "16:30",
-    "17:00",
-    "17:30",
-  ];
-
-  // SERVIÇOS DA BARBEARIA
-  const servicos = [
-    {
-      id: 1,
-      nome: "Corte de cabelo",
-      duracao: "15 minutos",
-      preco: 30,
-    },
-    {
-      id: 2,
-      nome: "Barba",
-      duracao: "10 minutos",
-      preco: 15,
-    },
-    {
-      id: 3,
-      nome: "Corte e barba",
-      duracao: "20 minutos",
-      preco: 45,
-    },
-    {
-      id: 4,
-      nome: "Corte infantil",
-      duracao: "20 minutos",
-      preco: 25,
-    },
-    {
-      id: 5,
-      nome: "Sobrancelha",
-      duracao: "5 minutos",
-      preco: 5,
-    },
-  ];
+  } 
 
   // HORÁRIOS DISPONÍVEIS
   // Começa vazio até a consulta ser realizada
@@ -204,19 +204,7 @@ export default function AgendaPage() {
           throw new Error("Não foi possível consultar a notificação.");
         }
 
-        const dados = await resposta.json();
-
-        // ============================================
-        // TESTE TEMPORÁRIO 41.4.6.3
-        // ============================================
-
-        await new Promise((resolve) => {
-          setTimeout(resolve, 60000);
-        });
-
-        // ============================================
-        // PROTEÇÃO ORIGINAL
-        // ============================================
+        const dados = await resposta.json();  
 
         if (ativo && versaoConsulta === notificacaoVersaoRef.current) {
           setNotificacaoPendente(dados.notificacao ?? null);  
@@ -289,7 +277,7 @@ export default function AgendaPage() {
   // CONSULTAR HORÁRIOS OCUPADOS POR BARBEIRO
   // ============================================
   useEffect(() => {
-    let active = true;
+    let ative = true;
 
     // Limpa seleção anterior
     setHorarioSelecionado("");
@@ -328,7 +316,7 @@ export default function AgendaPage() {
           throw new Error("Formato inválido dos horários retornados.");
         }
 
-        if (active) {
+        if (ative) {
           const horariosAtualizados = horariosFixos.map((hora) => ({
             hora,
             ocupado: dados.includes(hora),
@@ -339,14 +327,14 @@ export default function AgendaPage() {
       } catch (erro) {
         console.error("Erro ao buscar horários:", erro);
 
-        if (active) {
+        if (ative) {
           // Não libera horários se a API falhar
           setHorariosDisponiveis([]);
 
           setMsgErro(erro.message || "Erro ao consultar os horários.");
         }
       } finally {
-        if (active) {
+        if (ative) {
           setCarregando(false);
         }
       }
@@ -357,7 +345,7 @@ export default function AgendaPage() {
     // Impede que uma requisição antiga sobrescreva
     // os horários após mudar data ou barbeiro
     return () => {
-      active = false;
+      ative = false;
     };
   }, [data, barbeiro]);
 
@@ -576,9 +564,7 @@ export default function AgendaPage() {
       });
 
       if (!resposta.ok) {
-        const erroBackend = await resposta.json();
-
-        console.log("ERRO BACKEND:", erroBackend);
+        const erroBackend = await resposta.json(); 
 
         setMsgErro(
           Array.isArray(erroBackend.detail)
