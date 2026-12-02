@@ -9,8 +9,7 @@ export default function AgendaTopbar({nomeUser, onExit}) {
   
   const { exit } = useAgenda();
 
-  const sair = async () => {
-    //console.log("Usuário deslogado");
+  const sair = () => {  
 
     if (exit) {
         exit();

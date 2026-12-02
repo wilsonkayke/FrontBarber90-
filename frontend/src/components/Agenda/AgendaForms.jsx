@@ -31,8 +31,7 @@ export default function AgendaForm({
   setHorarioSelecionado,
   msgErro,
   msgSucesso,
-  handleAgendar,
-  exit,
+  handleAgendar,  
   isOpen,
   onClose,
 }) {

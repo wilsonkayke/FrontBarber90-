@@ -113,8 +113,7 @@ function AgendaContent({
       setHorarioSelecionado={setHorarioSelecionado}
       msgErro={msgErro}
       msgSucesso={msgSucesso}
-      handleAgendar={handleAgendar}
-      exit={() => {}}
+      handleAgendar={handleAgendar} 
       notificacaoPendente={notificacaoPendente}
       onVisualizarNotificacao={onVisualizarNotificacao}
       visualizandoNotificacao={visualizandoNotificacao}
