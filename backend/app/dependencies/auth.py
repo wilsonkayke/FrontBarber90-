@@ -1,19 +1,18 @@
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import JWTError, ExpiredSignatureError, jwt
-import os
 
-# 🔐 Config
-SECRET_KEY = os.getenv("SECRET_KEY", "dev_secret")
-ALGORITHM = "HS256"
+# 🔐 Config (centralizada em app.utils.jwt_config)
+from app.utils.jwt_config import ALGORITHM, get_jwt_settings
 
 security = HTTPBearer()
 
 
 # 🔎 Verifica token
 def verify_token(token: str):
+    settings = get_jwt_settings()
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
         return payload
     except ExpiredSignatureError:
         return "expired"

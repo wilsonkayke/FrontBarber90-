@@ -3,9 +3,23 @@ import logging
 
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+from app.utils.jwt_config import get_jwt_settings
+
+# Carrega backend/.env por caminho explícito, independente do diretório de
+# execução e sem busca em diretórios superiores; não sobrescreve variáveis já
+# definidas (ex.: as configuradas no Render). Se o arquivo não existir, nada é
+# carregado. Em seguida valida a configuração JWT antes de importar as rotas,
+# que criam o MongoClient. Configuração ausente ou inválida interrompe a
+# inicialização.
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(dotenv_path=BACKEND_DIR / ".env", override=False)
+get_jwt_settings()
 
 # Importação das rotas
 from app.routes.client_routes import router as client_router

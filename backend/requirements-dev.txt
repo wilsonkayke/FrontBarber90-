@@ -1,0 +1,10 @@
+# Dependências apenas de desenvolvimento e testes (não instalar em produção).
+# Produção: requirements.txt. Compatível com Python 3.10 (runtime.txt) e 3.12 (venv local).
+-r requirements.txt
+
+pytest==9.2.0
+pluggy==1.7.0
+iniconfig==2.3.1
+pygments==2.21.0
+exceptiongroup>=1; python_version < "3.11"
+tomli>=2; python_version < "3.11"
