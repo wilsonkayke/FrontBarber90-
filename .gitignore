@@ -49,3 +49,15 @@ venv/
 # =========================
 .DS_Store
 Thumbs.db
+
+# =========================
+# Documentação interna (não versionar)
+# =========================
+/CLAUDE.md
+/docs/ARCHITECTURE.md
+/docs/AUDIT_REPORT.md
+/docs/BUSINESS_RULES.md
+/docs/CHANGELOG.md
+/docs/ROADMAP.md
+/docs/TEST_PLAN.md
+/docs/TEST_RESULTS.md
