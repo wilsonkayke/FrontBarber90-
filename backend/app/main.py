@@ -7,9 +7,11 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.utils.jwt_config import get_jwt_settings
+from app.utils.validation_errors import tratar_erro_validacao
 
 # Carrega backend/.env por caminho explícito, independente do diretório de
 # execução e sem busca em diretórios superiores; não sobrescreve variáveis já
@@ -133,6 +135,9 @@ app = FastAPI(
     title="Barbearia API com MongoDB",
     lifespan=lifespan
 )
+
+# R08.2.4: respostas 422 sem os valores recebidos (input/ctx), inclusive senhas e tokens.
+app.add_exception_handler(RequestValidationError, tratar_erro_validacao)
 
 origins = [
     "http://localhost:3000",
