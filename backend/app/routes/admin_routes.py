@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 from bson import ObjectId
 from fastapi import APIRouter, HTTPException, Depends
-from pymongo import ReturnDocument
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -24,153 +23,9 @@ barbeiros_collection = db["barbeiros"]
 
 
 
-# =========================================================
-# Finalizar atendimento 
-# =========================================================
+# C-02 (RN-CHA-07): rotas legadas /agendamentos/admin/finalizar e /admin/chamar removidas;
+# chamar -> confirmar -> finalizar somente pelo fluxo transacional de barbeiro_routes.py.
 
-
-@router.post("/admin/finalizar")
-def finalizar_atendimento(usuario=Depends(get_current_user)):
-    role = usuario.get("role", "").strip().lower()
-
-    if role == "barbeiro":
-        perfil_barbeiro = barbeiros_collection.find_one({
-            "usuario_id": ObjectId(usuario["id"]),
-            "ativo": True
-        })
-
-        if not perfil_barbeiro:
-            raise HTTPException(
-                status_code=404,
-                detail="Perfil de barbeiro não encontrado ou inativo"
-            )
-
-        filtro = {
-            "status": "em_atendimento",
-            "barber_id": perfil_barbeiro["_id"]
-        }
-
-    elif role == "admin":
-        raise HTTPException(
-            status_code=400,
-            detail="O administrador precisa selecionar um barbeiro."
-        )
-
-    else:
-        raise HTTPException(
-            status_code=403,
-            detail="Acesso permitido apenas para barbeiros ou administradores"
-        )
-
-    atendimento = agendamentos_collection.find_one_and_update(
-        filtro,
-        {
-            "$set": {
-                "status": "finalizado",
-                "finalizado_em": datetime.now(timezone.utc)
-            }
-        },
-        return_document=ReturnDocument.AFTER
-    )
-
-    if not atendimento:
-        raise HTTPException(
-            status_code=404,
-            detail="Nenhum atendimento em andamento para este barbeiro"
-        )
-
-    historico = {
-        "cliente_id": atendimento["cliente_id"],
-        "barber_id": atendimento["barber_id"],
-        "servico_id": atendimento["servico_id"],
-        "preco": atendimento["preco"],
-        "horario": atendimento["horario"],
-        "status": "finalizado",
-        "created_at": atendimento["created_at"],
-        "atendido_em": atendimento.get("atendido_em"),
-        "finalizado_em": atendimento["finalizado_em"]
-    }
-
-    atendidos_collection.insert_one(historico)
-    agendamentos_collection.delete_one({"_id": atendimento["_id"]})
-
-    return {
-        "message": "Atendimento finalizado",
-        "agendamento_id": str(atendimento["_id"]),
-        "barber_id": str(atendimento["barber_id"]),
-        "status": "finalizado"
-    }
-
-# =========================================================
-# 📌 Chamar próximo (somente admin)
-# =========================================================
-@router.post("/admin/chamar")
-def chamar_proximo(usuario=Depends(get_current_user)):
-
-    role = usuario.get("role", "").strip().lower()
-
-    filtro = {
-        "status": "agendado"
-    }
-
-    # O barbeiro só pode chamar clientes da própria fila
-    if role == "barbeiro":
-        perfil_barbeiro = barbeiros_collection.find_one({
-            "usuario_id": ObjectId(usuario["id"]),
-            "ativo": True
-        })
-
-        if not perfil_barbeiro:
-            raise HTTPException(
-                status_code=404,
-                detail="Perfil de barbeiro não encontrado ou inativo"
-            )
-
-        filtro["barber_id"] = perfil_barbeiro["_id"]
-
-    # Administrador pode chamar de qualquer barbeiro,
-    # mas precisa informar qual barbeiro deseja atender
-    elif role == "admin":
-        barber_id = None
-        # Será tratado no próximo ajuste do endpoint.
-        # Por enquanto, o admin não deve chamar globalmente.
-        raise HTTPException(
-            status_code=400,
-            detail="O administrador precisa selecionar um barbeiro."
-        )
-
-    else:
-        raise HTTPException(
-            status_code=403,
-            detail="Acesso permitido apenas para barbeiros ou administradores"
-        )
-
-    proximo = agendamentos_collection.find_one_and_update(
-        filtro,
-        {
-            "$set": {
-                "status": "em_atendimento",
-                "atendido_em": datetime.now(timezone.utc)
-            }
-        },
-        sort=[("horario", 1)],
-        return_document=ReturnDocument.AFTER
-    )
-
-    if not proximo:
-        raise HTTPException(
-            status_code=404,
-            detail="Nenhum agendamento pendente para este barbeiro"
-        )
-
-    return {
-        "message": "Cliente chamado",
-        "agendamento_id": str(proximo["_id"]),
-        "cliente_id": str(proximo["cliente_id"]),
-        "barber_id": str(proximo["barber_id"]),
-        "status": proximo["status"]
-    }
- 
 # =========================================================
 # 📊 Dashboard Admin (produção)
 # =========================================================

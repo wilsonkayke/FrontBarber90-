@@ -1,10 +1,10 @@
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
-from bson import ObjectId
 
 #rotas
 from app.db.mongo_connection import db
-from app.utils.jwt_handler import create_access_token, create_reset_token, verify_reset_token
+from app.utils.jwt_handler import create_access_token
+from app.utils.password_reset import SenhasDivergentes, TokenRedefinicaoInvalido, redefinir_senha, solicitar_redefinicao
 from app.utils.email_service import send_reset_email
 from app.schemas.client_schema import ForgotPasswordRequest, ResetPasswordRequest
 from passlib.context import CryptContext
@@ -107,106 +107,26 @@ async def google_login(dados: GoogleLoginRequest):
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-#@router.post("/forgot-password")
-#async def forgot_password(dados: ForgotPasswordRequest):
-    
-    email_cliente = dados.email.strip().lower()
-    
-    user = users_collection.find_one({"email": email_cliente})
-
-    # Segurança: Mantém a mesma mensagem de sucesso mesmo se o usuário não existir
-    if not user:
-        return {
-            "msg": "Se o e-mail estiver cadastrado, um link de redefinição será enviado."
-        }
-
-    # Gera o token seguro de reset
-    token = create_reset_token(str(user["_id"]))
-
-    # Seu link oficial apontando para a produção na Vercel
-    reset_link = (
-        f"https://sistemagerenciamentefila.vercel.app/reset-password?token={token}"
-    )
-
-    print(f"\n[SISTEMA DE FILA] Link de redefinição gerado para {email_cliente}: {reset_link}\n")
-
-    # Dispara o e-mail através do serviço do Resend com tratamento de erro isolado
-    try:
-        send_reset_email(email_cliente, reset_link)
-    except Exception as e:
-        # Registra o erro no terminal do backend para você debugar, 
-        # mas não quebra a resposta HTTP do usuário final
-        print(f"⚠️ Erro ao disparar e-mail de recuperação: {str(e)}")
-        
-        # Opcional: Em ambiente local, você pode retornar o link no console caso o Resend falhe por restrição de sandbox
-        return {
-            "msg": "Se o e-mail estiver cadastrado, um link de redefinição será enviado.",
-            "debug_local_link": reset_link  # Remova essa linha quando o domínio próprio estiver verificado
-        }
-
- #   return {
- #       "msg": "Se o e-mail estiver cadastrado, um link de redefinição será enviado."
- #   }
-
 @router.post("/forgot-password")
 async def forgot_password(dados: ForgotPasswordRequest):
-    # Padroniza o e-mail para evitar problemas de caixa alta/baixa
-    email_cliente = dados.email.strip().lower()
-    
-    user = users_collection.find_one({"email": email_cliente})
+    # A-01: resposta genérica; token nunca registrado em log nem devolvido.
+    return solicitar_redefinicao(dados.email, users_collection, send_reset_email)
 
-    # Segurança: Mantém a mesma mensagem mesmo se o usuário não existir
-    if not user:
-        return {
-            "msg": "Instruções enviadas com sucesso.",
-            "status": "mock_mode"
-        }
 
-    # Gera o token seguro de redefinição
-    token = create_reset_token(str(user["_id"]))
-
-    # Link oficial apontando para a produção na Vercel
-    reset_link = (
-        f"https://vercel.app{token}"
-    )
-
-    # 📌 IMPORTANTE: O link continuará aparecendo no console da Render para você poder testar e simular!
-    print(f"\n[BARBERFLOW AMBIENTE DE TESTE] Link de redefinição gerado para {email_cliente}: {reset_link}\n")
-
-    return {
-        "msg": "Instruções enviadas com sucesso.",
-        "status": "mock_mode"
-    }
-    
 @router.post("/reset-password")
 def reset_password(dados: ResetPasswordRequest):
-
-    user_id = verify_reset_token(dados.token)
-
-    if not user_id:
+    try:
+        redefinir_senha(dados.token, dados.nova_senha, dados.confirmar_senha, users_collection, pwd_context.hash)
+    except SenhasDivergentes:
+        raise HTTPException(
+            status_code=400,
+            detail="As senhas não coincidem"
+        )
+    except TokenRedefinicaoInvalido:
         raise HTTPException(
             status_code=401,
             detail="Token inválido ou expirado"
         )
-
-    user = users_collection.find_one({"_id": ObjectId(user_id)})
-
-    if not user:
-        raise HTTPException(
-            status_code=404,
-            detail="Usuário não encontrado"
-        )
-
-    nova_senha_hash = pwd_context.hash(dados.nova_senha)
-
-    users_collection.update_one(
-        {"_id": ObjectId(user_id)},
-        {
-            "$set": {
-                "senha": nova_senha_hash
-            }
-        }
-    )
 
     return {
         "msg": "Senha alterada com sucesso!"

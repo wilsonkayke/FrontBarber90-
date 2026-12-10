@@ -13,6 +13,8 @@ def verify_token(token: str):
     settings = get_jwt_settings()
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
+        if payload.get("type") is not None:   # A-01: token de redefinição (ou outra finalidade) não autentica
+            return None
         return payload
     except ExpiredSignatureError:
         return "expired"

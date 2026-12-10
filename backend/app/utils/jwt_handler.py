@@ -25,13 +25,15 @@ def verify_token(token: str):
         return None 
     
 #Reset token functions (Alterar senha) 
-def create_reset_token(user_id):
+def create_reset_token(user_id, jti=None):
     settings = get_jwt_settings()
     payload = {
         "user_id": user_id,
         "type": "password_resert",
         "exp": datetime.utcnow() + timedelta(minutes=15)
     }
+    if jti is not None:
+        payload["jti"] = jti
 
     return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
 
@@ -51,3 +53,16 @@ def verify_reset_token(token):
     
     except JWTError:
         return None
+
+
+def verify_reset_claims(token):
+    """A-01: (user_id, jti) de um token de redefinição válido, não expirado e com jti; senão None."""
+    settings = get_jwt_settings()
+    try:
+        payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
+    except JWTError:
+        return None
+    user_id, jti = payload.get("user_id"), payload.get("jti")
+    if payload.get("type") != "password_resert" or not isinstance(user_id, str) or not isinstance(jti, str) or not jti:
+        return None
+    return user_id, jti
