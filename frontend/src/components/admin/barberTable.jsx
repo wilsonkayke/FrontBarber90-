@@ -640,7 +640,7 @@ export default function BarberTable({
             </div>
           </div>
 
-          {/* Ações */}
+          {/* Ações 
           <div className="grid grid-cols-2 gap-3 mt-5">
             <button
               onClick={() => onChamar(cliente)}
@@ -656,6 +656,7 @@ export default function BarberTable({
               Finalizar
             </button>
           </div>
+          */}
         </div>
       );
     })
