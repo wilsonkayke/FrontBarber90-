@@ -1,11 +1,12 @@
 from fastapi import APIRouter, HTTPException, Depends, Request
-from app.db.mongo_connection import db
+from app.db.mongo_connection import db, client
 from bson import ObjectId
 from fastapi import APIRouter, HTTPException, Depends
 from app.dependencies.auth import get_current_user, get_admin
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 from app.services.notificacao_fila import obter_filtro_fila, notificar_atualizacao_fila
+from app.utils.desistencia import ErroDesistencia, registrar_desistencia
 
 import logging
 from app.websocket.manager import manager
@@ -20,77 +21,27 @@ router = APIRouter(
 agendamentos_collection = db["agendamentos"]
 desistencias_collection = db["desistencias"]
 
-@router.delete("/agendamentos/sair")    
+@router.delete("/agendamentos/sair")
 async def sair_fila(usuario=Depends(get_current_user)):
 
     cliente_id = ObjectId(usuario["id"])
-    horario_atual_utc = datetime.now(timezone.utc)
 
-    # Busca o agendamento ativo
-    agendamento = agendamentos_collection.find_one({
-        "cliente_id": cliente_id,
-        "status": "agendado"
-    })
-
-    if not agendamento:
-        raise HTTPException(
-            status_code=404,
-            detail="Nenhum agendamento ativo encontrado."
-        )
-
-    # Calcula o tempo de espera usando entrada_em
-    entrada_em = agendamento.get("entrada_em")
-
-    if entrada_em:
-        tempo_espera = int(
-            (
-                horario_atual_utc -
-                entrada_em.astimezone(timezone.utc)
-            ).total_seconds() / 60
-        )
-    else:
-        tempo_espera = 0
-    
-
-    documento_desistencia = {
-        "id_agendamento": agendamento["_id"],
-        "id_cliente": cliente_id,
-        "barber_id": agendamento.get("barber_id"),
-
-        # serviço_id que o usuário escolheu para o agendamento
-        "servico_id": agendamento.get("servico_id"),
-
-        # Dados úteis para relatórios
-        "email": usuario.get("email"),
-        "role": usuario.get("role"),
-
-        # Datas
-        "data_agendamento": agendamento.get("horario"),
-        "data_entrada_fila": entrada_em,
-        "data_desistencia": horario_atual_utc,
-
-        # Métricas
-        "tempo_espera_minutos": max(0, tempo_espera),
-
-        # Controle
-        "status_anterior": "agendado",
-        "motivo": "cliente_desistiu_via_site"
-    }   
-
+    # Leitura, registro e remoção numa única transação (C-01).
     try:
-        resultado = desistencias_collection.insert_one(
-            documento_desistencia
+        agendamento = registrar_desistencia(
+            client,
+            agendamentos_collection,
+            desistencias_collection,
+            cliente_id,
+            usuario
         )
-        
-        if resultado.inserted_id:
-            agendamentos_collection.delete_one({"_id": agendamento["_id"]})
-    except Exception as e:
-        print("Erro ao salvar desistência:", e)
+    except ErroDesistencia as erro:
         raise HTTPException(
-            status_code=500,
-            detail="Erro ao processar a desistência."
-        )
-    
+            status_code=erro.status_code,
+            detail=erro.detail
+        ) from None
+
+    # A transação já foi confirmada neste ponto.
     evento = {
         "tipo": "cliente_desistiu",
         "agendamento_id": str(agendamento["_id"]),

@@ -12,6 +12,7 @@ from app.dependencies.auth import get_current_user, get_admin, get_barbeiro
 from app.schemas.agendamento_schema import AgendamentoCreate
 from app.websocket.manager import manager
 from app.services.notificacao_fila import notificar_atualizacao_fila
+from app.utils.agendamento_criacao import ErroCriacaoAgendamento, criar_agendamento_transacional
 
 
 router = APIRouter(
@@ -73,19 +74,6 @@ async def criar_agendamento(
             detail="Não é possível agendar para horário passado"
         )
 
-    # 🔎 Verificar se horário já está ocupado
-    existente = agendamentos_collection.find_one({
-        "barber_id": barber_oid,
-        "horario": dados.horario,
-        "status": "agendado"
-    })
-
-    if existente:
-        raise HTTPException(
-            status_code=409,
-            detail="Horário já reservado"
-        )
-
     servico = servicos_collection.find_one({
     "_id": dados.servico_id,
     "status": "ativo"
@@ -107,80 +95,29 @@ async def criar_agendamento(
         "created_at": datetime.now(timezone.utc)
     }   
 
-    #Aquiiiiiiiiiiiiiii
-
-    
+    # Verificações de cliente ativo e de horário, inserção e invalidação de
+    # notificações numa única transação (A-04, A-03).
     try:
-        with client.start_session() as session:
-            with session.start_transaction():
-
-                # Criar o novo agendamento
-                result = agendamentos_collection.insert_one(
-                    agendamento,
-                    session=session
-                )
-
-                # Invalidar notificações anteriores
-                nao_comparecimentos_collection.update_many(
-                    {
-                        "cliente_id": cliente_oid,
-                        "status": "nao_compareceu",
-                        "notificacao_visualizada": False,
-                        "notificacao_invalidada": {"$ne": True},
-                        "expirado_em": {
-                            "$lte": agendamento["created_at"]
-                        }
-                    },
-                    {
-                        "$set": {
-                            "notificacao_invalidada": True,
-                            "notificacao_invalidada_em": datetime.now(
-                                timezone.utc
-                            )
-                        }
-                    },
-                    session=session
-                )
-
-    except DuplicateKeyError:
+        agendamento_id = criar_agendamento_transacional(
+            client,
+            agendamentos_collection,
+            nao_comparecimentos_collection,
+            agendamento,
+            datetime.now(timezone.utc)
+        )
+    except ErroCriacaoAgendamento as erro:
         raise HTTPException(
-            status_code=409,
-            detail="Horário já reservado"
-        )
+            status_code=erro.status_code,
+            detail=erro.detail
+        ) from None
 
-    except OperationFailure as error:
-        logger.exception(
-            "Erro na transação de criação do agendamento"
-        )
-
-        if error.has_error_label("TransientTransactionError"):
-            raise HTTPException(
-                status_code=409,
-                detail="Conflito ao realizar agendamento. Tente novamente."
-            )
-
-        raise HTTPException(
-            status_code=500,
-            detail="Erro ao realizar agendamento."
-        )
-
-    except PyMongoError:
-        logger.exception(
-            "Erro no MongoDB ao criar agendamento"
-        )
-
-        raise HTTPException(
-            status_code=500,
-            detail="Erro ao realizar agendamento."
-        )
-
-
+    # A transação já foi confirmada neste ponto.
     # Notificar o barbeiro responsável
     await manager.enviar_para_barbeiro(
         str(barber_oid),
         {
             "tipo": "novo_agendamento",
-            "agendamento_id": str(result.inserted_id)
+            "agendamento_id": str(agendamento_id)
         }
     )
 
@@ -188,7 +125,7 @@ async def criar_agendamento(
     await manager.enviar_para_admins(
         {
             "tipo": "novo_agendamento",
-            "agendamento_id": str(result.inserted_id)
+            "agendamento_id": str(agendamento_id)
         }
     )
     
@@ -199,7 +136,7 @@ async def criar_agendamento(
 
     return {
         "message": "Agendamento criado com sucesso",
-        "agendamento_id": str(result.inserted_id)
+        "agendamento_id": str(agendamento_id)
     }
    
    

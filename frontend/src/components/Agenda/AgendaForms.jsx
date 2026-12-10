@@ -32,6 +32,7 @@ export default function AgendaForm({
   msgErro,
   msgSucesso,
   handleAgendar,  
+  enviando = false,
   isOpen,
   onClose,
 }) {
@@ -329,9 +330,11 @@ export default function AgendaForm({
               {/* BOTÃO */}
               <button
                 type="submit"
-                className="w-full bg-green-600 hover:bg-green-700 active:scale-95 text-white py-3 rounded-xl font-semibold transition duration-200 shadow-lg"
+                disabled={enviando}
+                aria-busy={enviando}
+                className="w-full bg-green-600 hover:bg-green-700 active:scale-95 text-white py-3 rounded-xl font-semibold transition duration-200 shadow-lg disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                Confirmar Agendamento
+                {enviando ? "Enviando..." : "Confirmar Agendamento"}
               </button>
             </form>
           </div>

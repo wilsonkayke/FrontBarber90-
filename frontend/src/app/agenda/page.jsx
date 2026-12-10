@@ -83,6 +83,7 @@ function AgendaContent({
   msgErro,
   msgSucesso,
   handleAgendar,
+  enviando,
   notificacaoPendente,
   onVisualizarNotificacao,
   visualizandoNotificacao,
@@ -114,6 +115,7 @@ function AgendaContent({
       msgErro={msgErro}
       msgSucesso={msgSucesso}
       handleAgendar={handleAgendar} 
+      enviando={enviando}
       notificacaoPendente={notificacaoPendente}
       onVisualizarNotificacao={onVisualizarNotificacao}
       visualizandoNotificacao={visualizandoNotificacao}
@@ -143,6 +145,9 @@ export default function AgendaPage() {
 
   const [menuAberto, setMenuAberto] = useState(false);
   const [carregando, setCarregando] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  // Trava síncrona contra submissões simultâneas (A-04)
+  const envioEmAndamentoRef = useRef(false);
 
   const [nomeUser, setNomeUser] = useState("");
 
@@ -516,6 +521,10 @@ export default function AgendaPage() {
   const handleAgendar = async (e) => {
     e.preventDefault();
 
+    if (envioEmAndamentoRef.current) {
+      return;
+    }
+
     setMsgErro("");
     setMsgSucesso("");
 
@@ -534,6 +543,9 @@ export default function AgendaPage() {
       setMsgErro("Aguarde a consulta e escolha um horário disponível.");
       return;
     }
+
+    envioEmAndamentoRef.current = true;
+    setEnviando(true);
 
     try {
       const token = localStorage.getItem("token");
@@ -599,6 +611,9 @@ export default function AgendaPage() {
       console.error("Erro ao realizar agendamento:", erro);
 
       setMsgErro("Erro ao conectar com o servidor");
+    } finally {
+      envioEmAndamentoRef.current = false;
+      setEnviando(false);
     }
   };
   // ============================================
@@ -621,6 +636,7 @@ export default function AgendaPage() {
       msgErro={msgErro}
       msgSucesso={msgSucesso}
       handleAgendar={handleAgendar}
+      enviando={enviando}
       notificacaoPendente={notificacaoPendente}
       onVisualizarNotificacao={handleVisualizarNotificacao}
       visualizandoNotificacao={visualizandoNotificacao}
