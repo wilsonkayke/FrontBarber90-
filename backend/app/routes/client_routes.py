@@ -4,6 +4,8 @@ from datetime import datetime
 from app.db.mongo_connection import db
 from app.schemas.client_schema import ClientCreate
 from app.utils.security import hash_password
+from app.utils.email_normalizacao import MSG_DUPLICIDADE_GENERICA, duplicidade_de_email
+from pymongo.errors import DuplicateKeyError
 from app.dependencies.auth import get_current_user, get_admin
 
 router = APIRouter(
@@ -45,7 +47,13 @@ def criar_cliente(cliente: ClientCreate):
         "created_at": datetime.utcnow()
     }
 
-    result = clientes_collection.insert_one(novo_cliente)
+    try:
+        result = clientes_collection.insert_one(novo_cliente)
+    except DuplicateKeyError as erro:
+        # A-02/RN-AUT-02: índice único de clientes.email; mesmo 400 documentado.
+        if duplicidade_de_email(erro):
+            raise HTTPException(status_code=400, detail="Email já cadastrado") from None
+        raise HTTPException(status_code=409, detail=MSG_DUPLICIDADE_GENERICA) from None
 
     return {
         "message": "Cliente criado com sucesso",

@@ -6,6 +6,7 @@ from app.db.mongo_connection import db
 from app.utils.jwt_handler import create_access_token
 from app.utils.password_reset import SenhasDivergentes, TokenRedefinicaoInvalido, redefinir_senha, solicitar_redefinicao
 from app.utils.email_service import send_reset_email
+from app.utils.login_google import ErroLoginGoogle, resolver_usuario_google
 from app.schemas.client_schema import ForgotPasswordRequest, ResetPasswordRequest
 from passlib.context import CryptContext
 from google.oauth2 import id_token
@@ -66,25 +67,11 @@ async def google_login(dados: GoogleLoginRequest):
             "1063455431163-dfm6gi79r4gkiio0257iuh043tr3ocu3.apps.googleusercontent.com"
         )
 
-        email = idinfo["email"]
-
-        user = users_collection.find_one({"email": email})
-
-        # cria usuário automaticamente
-        if not user:
-
-            novo_usuario = {
-                "email": email,
-                "usuario": idinfo.get("name", email),
-                "role": "cliente",
-                "google_auth": True
-            }
-
-            resultado = users_collection.insert_one(novo_usuario)
-
-            user = users_collection.find_one({
-                "_id": resultado.inserted_id
-            })
+        # A-02: email_verified, normalização e associação preservada.
+        try:
+            user = resolver_usuario_google(idinfo, users_collection)
+        except ErroLoginGoogle as erro:
+            raise HTTPException(status_code=erro.status_code, detail=erro.detail) from None
 
         access_token = create_access_token(
             data={
@@ -104,6 +91,8 @@ async def google_login(dados: GoogleLoginRequest):
             }
         }
 
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 

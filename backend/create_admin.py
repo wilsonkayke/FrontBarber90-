@@ -1,6 +1,8 @@
 from passlib.context import CryptContext
 from app.db.mongo_connection import db
 from app.utils.security import hash_password
+from app.utils.email_normalizacao import EmailInvalido, validar_e_normalizar
+from pymongo.errors import DuplicateKeyError
 
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -11,6 +13,13 @@ def criar_admin():
 
     email = ""
     senha = ""
+
+    # A-02: forma canônica antes da consulta e da gravação.
+    try:
+        email = validar_e_normalizar(email)
+    except EmailInvalido:
+        print("E-mail inválido.")
+        return
 
     # Verifica se já existe
     if usuarios.find_one({"email": email}):
@@ -27,7 +36,11 @@ def criar_admin():
         "status": "ativo"
     }
 
-    usuarios.insert_one(admin)
+    try:
+        usuarios.insert_one(admin)
+    except DuplicateKeyError:
+        print("Admin já existe")
+        return
 
     print("Admin criado com sucesso!")
 

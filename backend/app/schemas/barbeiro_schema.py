@@ -1,12 +1,19 @@
 from pydantic import BaseModel, EmailStr, validator
 
+from app.utils.email_normalizacao import validar_e_normalizar
+
 
 class BarbeiroCreate(BaseModel):
     nome: str
     email: EmailStr
     senha: str
     confirmar_senha: str
-    
+
+    @validator("email")
+    def normalizar(cls, v):
+        # A-02: depois da validação do EmailStr.
+        return validar_e_normalizar(v)
+
     @validator("nome")
     def validar_nome(cls, v):
         nome = v.strip()

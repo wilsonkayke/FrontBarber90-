@@ -639,7 +639,7 @@ idx = importlib.import_module("scripts.indices_integridade")
 def test_especificacao_dos_indices_autorizados():
     especs = {e.nome: e for e in idx.INDICES}
     assert set(especs) == {criacao.INDICE_CLIENTE_ATIVO, criacao.INDICE_HORARIO_BARBEIRO,
-                           idx.INDICE_NAO_COMPARECIMENTO}
+                           idx.INDICE_NAO_COMPARECIMENTO, idx.INDICE_EMAIL}
     c = especs[criacao.INDICE_CLIENTE_ATIVO]
     assert (c.colecao, c.chaves) == ("agendamentos", (("cliente_id", 1),))
     assert c.opcoes() == {"name": c.nome, "unique": True,
@@ -670,6 +670,13 @@ class FakeIdxColl(FakeCollection):
             info["partialFilterExpression"] = partialFilterExpression
         self.db.indices.setdefault(self.nome, {"_id_": {"key": [("_id", 1)], "v": 2}})[name] = info
         return name
+
+    def find(self, filtro, projecao=None):
+        # Suporta apenas o filtro usado por problemas_emails ({campo: {"$type": "string"}}).
+        (campo, cond), = filtro.items()
+        assert cond == {"$type": "string"}
+        docs = [d for d in self.store.data.get(self.nome, {}).values() if isinstance(d.get(campo), str)]
+        return iter([{campo: d[campo]} for d in docs])
 
     def aggregate(self, pipeline):
         docs = [d for d in self.store.data.get(self.nome, {}).values() if casa(d, pipeline[0]["$match"])]
@@ -716,7 +723,7 @@ def test_verificacao_aprovada_nao_cria_nada():
     db = _db_valido()
     rel = idx.verificar(db)
     assert rel["problemas"] == [] and db.criacoes == [] and idx.codigo_saida(rel) == 0
-    assert [i["situacao"] for i in rel["indices"]] == ["ausente"] * 3
+    assert [i["situacao"] for i in rel["indices"]] == ["ausente"] * len(idx.INDICES)
 
 
 def test_aplicar_cria_e_e_idempotente():
@@ -725,7 +732,7 @@ def test_aplicar_cria_e_e_idempotente():
     assert r1["resultado"] == "sucesso" and r1["criados"] == [e.nome for e in idx.INDICES]
     antes = copy.deepcopy(db.store.data)
     r2 = idx.aplicar(db)
-    assert r2["resultado"] == "sucesso" and r2["criados"] == [] and len(r2["ja_existentes"]) == 3
+    assert r2["resultado"] == "sucesso" and r2["criados"] == [] and len(r2["ja_existentes"]) == len(idx.INDICES)
     assert db.criacoes == [e.nome for e in idx.INDICES]                     # nenhuma recriação
     assert db.store.data == antes                                           # documentos intocados
     assert idx.codigo_saida(r2) == 0
@@ -830,7 +837,7 @@ def test_falha_parcial_de_criacao_nao_declara_sucesso():
     assert rel["resultado"] == "parcial" and idx.codigo_saida(rel) == 2
     assert rel["criados"] == [criacao.INDICE_CLIENTE_ATIVO]
     assert rel["falha"] == {"indice": criacao.INDICE_HORARIO_BARBEIRO, "erro": "OperationFailure", "codigo": 11000}
-    assert rel["nao_tentados"] == [idx.INDICE_NAO_COMPARECIMENTO]
+    assert rel["nao_tentados"] == [idx.INDICE_NAO_COMPARECIMENTO, idx.INDICE_EMAIL]
     assert EMAIL not in json.dumps(rel, default=str)
 
 

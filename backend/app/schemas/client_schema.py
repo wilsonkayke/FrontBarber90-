@@ -2,9 +2,16 @@ from pydantic import BaseModel, EmailStr, validator
 from datetime import datetime
 from typing import Optional
 
+from app.utils.email_normalizacao import validar_e_normalizar
+
 class ClientBase(BaseModel):
     usuario: str
     email: EmailStr
+
+    @validator("email")
+    def normalizar(cls, v):
+        # A-02: depois da validação do EmailStr.
+        return validar_e_normalizar(v)
 
 class ClientCreate(ClientBase):
     senha: str
@@ -20,6 +27,11 @@ class ClientLogin(BaseModel):
     email: EmailStr
     senha: str
 
+    @validator("email")
+    def normalizar(cls, v):
+        # A-02: depois da validação do EmailStr.
+        return validar_e_normalizar(v)
+
 class ClientResponse(BaseModel):
     id: str
     usuario: str
@@ -31,6 +43,11 @@ class GoogleLoginRequest(BaseModel):
 
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr
+
+    @validator("email")
+    def normalizar(cls, v):
+        # A-02: depois da validação do EmailStr.
+        return validar_e_normalizar(v)
 
 class ResetPasswordRequest(BaseModel):  
     token: str

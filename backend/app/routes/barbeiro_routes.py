@@ -4,7 +4,8 @@ from datetime import datetime, timezone, timedelta
 from app.db.mongo_connection import db, client
 from app.dependencies.auth import get_admin, get_barbeiro, get_current_user
 from pymongo import ReturnDocument
-from pymongo.errors import PyMongoError, OperationFailure
+from pymongo.errors import PyMongoError, OperationFailure, DuplicateKeyError
+from app.utils.email_normalizacao import MSG_DUPLICIDADE_GENERICA, duplicidade_de_email
 from app.schemas.barbeiro_schema import BarbeiroCreate
 from app.utils.security import hash_password
 from bson import ObjectId
@@ -67,7 +68,15 @@ def criar_barbeiro(
         "created_at": datetime.utcnow()
     }
 
-    resultado_usuario = clientes_collection.insert_one(novo_usuario)
+    try:
+        resultado_usuario = clientes_collection.insert_one(novo_usuario)
+    except DuplicateKeyError as erro:
+        if duplicidade_de_email(erro):
+            raise HTTPException(
+                status_code=400,
+                detail="Este e-mail já está cadastrado."
+            ) from None
+        raise HTTPException(status_code=409, detail=MSG_DUPLICIDADE_GENERICA) from None
 
     # 2. Cria o perfil do barbeiro
     novo_barbeiro = {

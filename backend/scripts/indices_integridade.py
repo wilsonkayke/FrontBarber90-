@@ -32,6 +32,7 @@ from app.utils.agendamento_criacao import (
     INDICE_HORARIO_BARBEIRO,
     STATUS_ATIVOS,
 )
+from app.utils.email_normalizacao import INDICE_EMAIL, forma_canonica
 
 VERSAO_MINIMA = (6, 0)
 STATUS_LEGADOS = ("na_fila", "aguardando")
@@ -76,6 +77,13 @@ INDICES = (
         nome=INDICE_NAO_COMPARECIMENTO,
         chaves=(("agendamento_id", 1),),
         tipos={"agendamento_id": "objectId"},
+    ),
+    # A-02: exige a migração concluída (backend/scripts/normalizar_emails.py).
+    EspecIndice(
+        colecao="clientes",
+        nome=INDICE_EMAIL,
+        chaves=(("email", 1),),
+        tipos={"email": "string"},
     ),
 )
 
@@ -203,6 +211,25 @@ def problemas_dados(db, espec):
     return problemas
 
 
+def problemas_emails(db):
+    """A-02: e-mails não normalizados ou inválidos em `clientes` (só contagens)."""
+    nao_normalizados = invalidos = 0
+    for doc in db["clientes"].find({"email": {"$type": "string"}}, {"email": 1, "_id": 0}):
+        valor = doc["email"]
+        canonico = forma_canonica(valor)
+        if canonico is None:
+            invalidos += 1
+        elif canonico != valor:
+            nao_normalizados += 1
+    problemas = []
+    if nao_normalizados:
+        problemas.append({"codigo": "email_nao_normalizado", "indice": INDICE_EMAIL,
+                          "documentos": nao_normalizados})
+    if invalidos:
+        problemas.append({"codigo": "email_invalido", "indice": INDICE_EMAIL, "documentos": invalidos})
+    return problemas
+
+
 def problemas_estados(db):
     """Estados legados ou desconhecidos em `agendamentos` (contagem por estado)."""
     conhecidos = list(STATUS_ATIVOS) + list(STATUS_LEGADOS)
@@ -238,6 +265,8 @@ def verificar(db, indices=INDICES):
             relatorio["problemas"].append({"codigo": "conflito_indice", "indice": espec.nome, "detalhe": detalhe})
         elif situacao == "ausente":
             relatorio["problemas"].extend(problemas_dados(db, espec))
+            if espec.nome == INDICE_EMAIL:
+                relatorio["problemas"].extend(problemas_emails(db))
     return relatorio
 
 
