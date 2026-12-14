@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 import AgendaLayout from "../../components/Agenda/AgendaLayout";
 import AgendaTopbar from "../../components/Agenda/AgendaTopbar";
+import { limparSessao } from "../../utils/authStorage";
 
 export default function FilaLayout({ children }) {
   const router = useRouter();
@@ -24,11 +25,9 @@ export default function FilaLayout({ children }) {
   }, []);
 
   const sair = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-
-    router.push("/");
-  };
+  limparSessao();
+  router.push("/");
+};
 
   return (
     <AgendaLayout nomeUser={nomeUser} exit={sair}>
