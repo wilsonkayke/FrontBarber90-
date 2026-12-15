@@ -151,6 +151,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Retry-After"],  # M-08: tempo de espera legível pelo navegador
 )
 
 app.include_router(client_router)

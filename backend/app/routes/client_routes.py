@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Request
 from bson import ObjectId
 from datetime import datetime
 from app.db.mongo_connection import db
@@ -7,6 +7,8 @@ from app.utils.security import hash_password
 from app.utils.email_normalizacao import MSG_DUPLICIDADE_GENERICA, duplicidade_de_email
 from pymongo.errors import DuplicateKeyError
 from app.dependencies.auth import get_current_user, get_admin
+from app.utils.jwt_config import get_jwt_settings
+from app.utils.rate_limit import COLECAO_LIMITES, criar_protecao
 
 router = APIRouter(
     prefix="/clientes",
@@ -17,6 +19,8 @@ clientes_collection = db["clientes"]
 atendidos_collection = db["atendidos"]
 servicos_collection = db["servicos"]
 desistencias_collection = db ["desistencias"]
+# M-08: limitação de taxa do cadastro.
+protecao = criar_protecao(db[COLECAO_LIMITES], get_jwt_settings().secret_key)
 
 
 # 🔐 Área protegida (usuário autenticado)
@@ -33,7 +37,10 @@ def painel_admin(admin = Depends(get_admin)):
 
 # ✅ Criar cliente
 @router.post("/")
-def criar_cliente(cliente: ClientCreate):
+def criar_cliente(cliente: ClientCreate, request: Request):
+
+    # M-08: solicitação contada antes da consulta e do hash da senha (por hora, depois por dia).
+    protecao.cadastro(request)
 
     if clientes_collection.find_one({"email": cliente.email}):
         raise HTTPException(status_code=400, detail="Email já cadastrado")
