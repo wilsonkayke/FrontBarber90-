@@ -8,11 +8,17 @@
   invalida os tokens anteriores; a troca de senha consome o identificador numa única operação
   atômica (find_one_and_update), de modo que, entre usos concorrentes, só um é aceito.
 - Expiração e finalidade exclusiva são verificadas pelo jwt_handler (claim "type" e "exp").
+- Conta exclusivamente Google (vinculada ao Google e sem credencial de senha reconhecida, isto é, sem hash
+  bcrypt estruturalmente válido; R09): nenhum token é gerado
+  nem enviado, para não criar uma credencial de senha (Google Identity, D-G3); resposta idêntica.
+  A efetivação também recusa essas contas, na mesma condição atômica do jti (FILTRO_PODE_REDEFINIR),
+  inclusive para tokens emitidos antes desta regra ou se a conta mudar durante a redefinição.
 As coleções e o envio são recebidos por parâmetro (sem acesso ao banco na importação).
 """
 import hashlib
 import logging
 import os
+import re
 import secrets
 from urllib.parse import quote, urlsplit
 
@@ -50,6 +56,35 @@ def frontend_url(environ=None):
     return valor.rstrip("/")
 
 
+# R09: credencial de senha reconhecida = hash bcrypt estruturalmente válido, como o Passlib o gera e o
+# aceita sem correção: identificador $2a$, $2b$ ou $2y$; custo de dois dígitos 04-31; 22 caracteres de salt
+# e 31 de checksum no alfabeto bcrypt, com os bits de preenchimento do último caractere de cada parte zerados.
+# Só a estrutura é verificada (sem bcrypt). Ancoragem: fullmatch no Python e \z no MongoDB (no PCRE, "$"
+# também casaria antes de uma quebra de linha final).
+_BCRYPT = (r"\$2[aby]\$(?:0[4-9]|[12][0-9]|3[01])\$"
+           r"[./A-Za-z0-9]{21}[.Oeu][./A-Za-z0-9]{30}[.CGKOSWaeimquy26]")
+_BCRYPT_RE = re.compile(_BCRYPT)
+BCRYPT_REGEX_MONGO = "^" + _BCRYPT + r"\z"
+
+# Condição MongoDB equivalente a "não somente_google": senha textual (não array) com hash bcrypt
+# reconhecido OU conta sem vínculo Google (google_auth diferente de true e sem google_sub).
+FILTRO_PODE_REDEFINIR = {"$or": [
+    {"senha": {"$type": "string", "$regex": BCRYPT_REGEX_MONGO, "$not": {"$type": "array"}}},
+    {"google_auth": {"$ne": True}, "google_sub": {"$exists": False}},
+]}
+
+
+def credencial_reconhecida(senha):
+    """Hash bcrypt estruturalmente válido (não comprova a senha; não executa bcrypt)."""
+    return isinstance(senha, str) and _BCRYPT_RE.fullmatch(senha) is not None
+
+
+def somente_google(usuario):
+    """Conta vinculada ao Google (google_auth ou google_sub) e sem credencial de senha reconhecida."""
+    vinculada = usuario.get("google_auth") is True or "google_sub" in usuario
+    return vinculada and not credencial_reconhecida(usuario.get("senha"))
+
+
 def _hash_jti(jti):
     return hashlib.sha256(jti.encode("utf-8")).hexdigest()
 
@@ -58,8 +93,10 @@ def solicitar_redefinicao(email, users, enviar, environ=None):
     """Fluxo de 'esqueci minha senha'. Sempre devolve a mesma resposta genérica."""
     resposta = {"msg": MENSAGEM_GENERICA}
     email = email.strip().lower()
-    usuario = users.find_one({"email": email}, {"_id": 1})
+    usuario = users.find_one({"email": email}, {"_id": 1, "senha": 1, "google_auth": 1, "google_sub": 1})
     if not usuario:
+        return resposta
+    if somente_google(usuario):
         return resposta
     base = frontend_url(environ)
     if base is None:
@@ -95,7 +132,7 @@ def redefinir_senha(token, nova_senha, confirmar_senha, users, gerar_hash):
         oid = ObjectId(user_id)
     except (InvalidId, TypeError):
         raise TokenRedefinicaoInvalido() from None
-    filtro = {"_id": oid, CAMPO_JTI: _hash_jti(jti)}
+    filtro = {"_id": oid, CAMPO_JTI: _hash_jti(jti), **FILTRO_PODE_REDEFINIR}
     if users.find_one(filtro, {"_id": 1}) is None:
         raise TokenRedefinicaoInvalido()
     nova_senha_hash = gerar_hash(nova_senha)

@@ -652,10 +652,19 @@ def rotas_auth(prot, usuarios, google_ok=True):
     redefinir = Chamadas()
     verificacoes = Chamadas()
 
-    def verificar_token(token, req, cliente):
+    async def run_in_threadpool(funcao, *args):
+        # Este harness conduz as rotas sem event loop (executar); a execução real em thread
+        # separada é verificada em test_google_identity.py.
+        return funcao(*args)
+
+    def verificar_token_google(token, client_id):
+        # Google Identity: a rota chama o verificador da aplicação (no threadpool); a falha simulada
+        # passa pelo mapeamento real de erros (exceção com texto interno -> 401 genérico).
         verificacoes.append(token)
         if not google_ok:
-            raise ValueError("token inválido")
+            def falhar(*a):
+                raise ValueError("token inválido: detalhe interno 1700000000")
+            return lg.verificar_token_google(token, client_id, verificar=falhar, transporte=lambda *a, **k: None)
         return {"email": "cli@exemplo.com", "email_verified": True}
 
     g = {
@@ -664,8 +673,10 @@ def rotas_auth(prot, usuarios, google_ok=True):
         "ResetPasswordRequest": ResetPasswordRequest, "protecao": prot, "users_collection": usuarios,
         "pwd_context": Pwd(), "create_access_token": lambda data: "token-ficticio",
         "MENSAGEM_GENERICA": pr.MENSAGEM_GENERICA, "solicitar_redefinicao": solicitar,
-        "send_reset_email": object(), "id_token": types.SimpleNamespace(verify_oauth2_token=verificar_token),
-        "requests": types.SimpleNamespace(Request=lambda: None),
+        "send_reset_email": object(), "verificar_token_google": verificar_token_google,
+        "run_in_threadpool": run_in_threadpool, "GOOGLE_CLIENT_ID": "123-abc.apps.googleusercontent.com",
+        "MSG_GOOGLE_INDISPONIVEL": lg.MSG_INDISPONIVEL, "MSG_FALHA_INTERNA": "falha interna",
+        "logger": logging.getLogger("teste.auth_routes"),
         "resolver_usuario_google": lambda idinfo, users: {"_id": "id1", "email": idinfo["email"]},
         "ErroLoginGoogle": lg.ErroLoginGoogle, "redefinir_senha": redefinir,
         "SenhasDivergentes": pr.SenhasDivergentes, "TokenRedefinicaoInvalido": pr.TokenRedefinicaoInvalido,
@@ -746,11 +757,13 @@ def test_google_limita_antes_da_verificacao_do_token():
     assert _status(lambda: rotas["google_login"](GoogleLoginRequest(token="t"), requisicao(IP_B)))[0] == 200
 
 
-def test_google_preserva_erro_existente():
+def test_google_token_invalido_responde_401_generico():
+    # Antes: 400 com detail=str(e) (texto interno da exceção, PT-05/G-02). Agora: 401 genérico.
     prot, _, _ = nova_protecao()
     rotas = rotas_auth(prot, usuarios_validos(), google_ok=False)
     status, erro = _status(lambda: rotas["google_login"](GoogleLoginRequest(token="t"), requisicao()))
-    assert status == 400   # comportamento preexistente (detail=str(e)) registrado à parte, não alterado
+    assert status == 401 and erro.detail == lg.MSG_FALHA_AUTENTICACAO
+    assert "detalhe" not in erro.detail and "1700000000" not in erro.detail
 
 
 def test_recuperacao_limite_por_email_silencioso_sem_envio():

@@ -1,5 +1,9 @@
+import logging
+import os
+
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 #rotas
 from app.db.mongo_connection import db
@@ -8,11 +12,15 @@ from app.utils.password_reset import MENSAGEM_GENERICA, SenhasDivergentes, Token
 from app.utils.jwt_config import get_jwt_settings
 from app.utils.rate_limit import COLECAO_LIMITES, criar_protecao
 from app.utils.email_service import send_reset_email
-from app.utils.login_google import ErroLoginGoogle, resolver_usuario_google
+from app.utils.login_google import (
+    MSG_INDISPONIVEL as MSG_GOOGLE_INDISPONIVEL,
+    ErroLoginGoogle,
+    carregar_client_id_google,
+    resolver_usuario_google,
+    verificar_token_google,
+)
 from app.schemas.client_schema import ForgotPasswordRequest, ResetPasswordRequest
 from passlib.context import CryptContext
-from google.oauth2 import id_token
-from google.auth.transport import requests
 from app.schemas.client_schema import GoogleLoginRequest, ClientLogin
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -21,6 +29,12 @@ users_collection = db["clientes"]
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto") 
 # M-08: limitação de taxa (contadores em coleção dedicada; configuração inválida impede a inicialização).
 protecao = criar_protecao(db[COLECAO_LIMITES], get_jwt_settings().secret_key)
+# Google Identity (D-G4): audiência esperada só de GOOGLE_CLIENT_ID; valor inválido impede a inicialização.
+GOOGLE_CLIENT_ID = carregar_client_id_google(os.environ)
+MSG_FALHA_INTERNA = "Não foi possível concluir o login. Tente novamente mais tarde."
+logger = logging.getLogger(__name__)
+if GOOGLE_CLIENT_ID is None:
+    logger.warning("Login com Google desabilitado: GOOGLE_CLIENT_ID não definida.")
 
 @router.post("/login")
 async def login(dados: ClientLogin, request: Request):
@@ -38,7 +52,14 @@ async def login(dados: ClientLogin, request: Request):
             detail="Email ou senha inválidos"
         )
 
-    if not pwd_context.verify(dados.senha, user["senha"]):
+    # Google Identity (G-05): conta sem credencial de senha válida -> mesma resposta genérica.
+    senha_hash = user.get("senha")
+    try:
+        senha_confere = isinstance(senha_hash, str) and bool(senha_hash) and pwd_context.verify(dados.senha, senha_hash)
+    except ValueError:
+        logger.warning("Login: credencial de senha armazenada em formato não reconhecido.")
+        senha_confere = False
+    if not senha_confere:
         raise HTTPException(
             status_code=400,
             detail="Email ou senha inválidos"
@@ -70,18 +91,13 @@ async def google_login(dados: GoogleLoginRequest, request: Request):
     # M-08: tentativa contada antes da verificação do token.
     await protecao.google(request)
 
-    try:
-        idinfo = id_token.verify_oauth2_token(
-            dados.token,
-            requests.Request(),
-            "1063455431163-dfm6gi79r4gkiio0257iuh043tr3ocu3.apps.googleusercontent.com"
-        )
+    if GOOGLE_CLIENT_ID is None:
+        raise HTTPException(status_code=503, detail=MSG_GOOGLE_INDISPONIVEL)
 
-        # A-02: email_verified, normalização e associação preservada.
-        try:
-            user = resolver_usuario_google(idinfo, users_collection)
-        except ErroLoginGoogle as erro:
-            raise HTTPException(status_code=erro.status_code, detail=erro.detail) from None
+    try:
+        # Google Identity: verificação (rede com prazo) e resolução por sub (MongoDB) fora do event loop.
+        idinfo = await run_in_threadpool(verificar_token_google, dados.token, GOOGLE_CLIENT_ID)
+        user = await run_in_threadpool(lambda: resolver_usuario_google(idinfo, users_collection))
 
         access_token = create_access_token(
             data={
@@ -101,10 +117,14 @@ async def google_login(dados: GoogleLoginRequest, request: Request):
             }
         }
 
+    except ErroLoginGoogle as erro:
+        raise HTTPException(status_code=erro.status_code, detail=erro.detail) from None
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as erro:
+        # Sem str(e): só o tipo é registrado; não é tratado como credencial inválida.
+        logger.error("Login Google: falha inesperada (%s).", type(erro).__name__)
+        raise HTTPException(status_code=500, detail=MSG_FALHA_INTERNA) from None
 
 @router.post("/forgot-password")
 async def forgot_password(dados: ForgotPasswordRequest, request: Request):

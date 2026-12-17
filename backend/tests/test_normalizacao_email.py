@@ -446,7 +446,8 @@ def test_rotas_de_cadastro_mapeiam_duplicidade_preservando_400(arquivo, funcao, 
 
 # --------------------------------------------------------------- Google
 def _idinfo(**kw):
-    base = {"email": EMAIL, "email_verified": True, "name": "Fulano"}
+    # Google Identity: o sub passou a ser obrigatório (identidade estável); valor sintético.
+    base = {"email": EMAIL, "email_verified": True, "name": "Fulano", "sub": "sub-sintetico-0001"}
     base.update(kw)
     return base
 
@@ -475,19 +476,32 @@ def test_google_cria_usuario_normalizado():
     assert "senha" not in user
 
 
-def test_google_reutiliza_conta_google_existente():
+def test_google_reutiliza_somente_conta_vinculada_pelo_sub():
+    # Antes: conta Google legada (google_auth, sem google_sub) era reutilizada pelo e-mail.
+    # Agora (D-G2): conflito genérico, documento intacto; conta com google_sub igual é reutilizada.
     users = Colecao()
-    existente = users.inserir(email=NORM, google_auth=True, role="cliente")
-    assert lg.resolver_usuario_google(_idinfo(), users)["_id"] == existente["_id"]
-    assert users.escritas == []
+    users.inserir(email=NORM, google_auth=True, role="cliente")
+    antes = copy.deepcopy(users.docs)
+    with pytest.raises(lg.ErroLoginGoogle) as e:
+        lg.resolver_usuario_google(_idinfo(), users)
+    assert e.value.status_code == 409 and e.value.detail == lg.MSG_CONFLITO
+    assert users.docs == antes and users.escritas == []
+    vinculada = Colecao()
+    existente = vinculada.inserir(email=NORM, google_auth=True, role="cliente", google_sub=_idinfo()["sub"])
+    assert lg.resolver_usuario_google(_idinfo(), vinculada)["_id"] == existente["_id"]
+    assert vinculada.escritas == []
 
 
-def test_google_preserva_associacao_existente_somente_com_email_identico():
+def test_google_nao_associa_conta_convencional_mesmo_com_email_identico():
+    # Antes: conta convencional com e-mail idêntico era associada automaticamente (G-01).
+    # Agora (D-G1): conflito genérico, sem escrita, documento e senha preservados.
     users = Colecao()
     conta = users.inserir(email=NORM, senha="hash", role="cliente")
-    user = lg.resolver_usuario_google(_idinfo(email=NORM), users)
-    assert user["_id"] == conta["_id"] and user["role"] == "cliente"
-    assert users.escritas == []
+    antes = copy.deepcopy(users.docs)
+    with pytest.raises(lg.ErroLoginGoogle) as e:
+        lg.resolver_usuario_google(_idinfo(email=NORM), users)
+    assert e.value.status_code == 409 and e.value.detail == lg.MSG_CONFLITO
+    assert users.docs == antes and users.escritas == [] and conta["senha"] == "hash"
 
 
 def test_google_nao_vincula_por_coincidencia_apenas_apos_normalizacao():
@@ -730,10 +744,18 @@ def test_google_antes_e_depois_da_migracao_nao_associa_conta_alterada():
     assert users.docs == antes
 
 
-def test_marca_nao_bloqueia_conta_google_existente():
+def test_marca_nao_bloqueia_conta_google_vinculada():
+    # Antes: conta Google legada marcada pela migração entrava pelo e-mail.
+    # Agora: a marca continua sem bloquear a conta vinculada pelo sub; a legada sem sub recebe 409 (D-G2).
     users = Colecao()
-    conta = users.inserir(email=NORM, google_auth=True, role="cliente", **{lg.MARCA_MIGRACAO: True})
+    conta = users.inserir(email=NORM, google_auth=True, role="cliente", google_sub=_idinfo()["sub"],
+                          **{lg.MARCA_MIGRACAO: True})
     assert lg.resolver_usuario_google(_idinfo(), users)["_id"] == conta["_id"]
+    legada = Colecao()
+    legada.inserir(email=NORM, google_auth=True, role="cliente", **{lg.MARCA_MIGRACAO: True})
+    with pytest.raises(lg.ErroLoginGoogle) as e:
+        lg.resolver_usuario_google(_idinfo(), legada)
+    assert e.value.status_code == 409
 
 
 @pytest.mark.parametrize("role", ["admin", "barbeiro", " Admin ", "BARBEIRO"])
