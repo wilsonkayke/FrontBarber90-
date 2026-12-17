@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { LayoutBarber } from "../../components/barbeiro/LayoutBarber";
+import { construirUrlWebSocket } from "../../lib/wsUrl";
+import { criarConexaoReconectavel } from "../../lib/wsReconectavel";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
-
-const WS_URL = API_URL.replace(/^http/, "ws").replace(/\/$/, "");
 
 export default function Barbeiro() {
   // ==============================
@@ -182,27 +182,27 @@ export default function Barbeiro() {
   // WEBSOCKET DO BARBEIRO
   // ==============================
   useEffect(() => {
-    const token = obterToken();
+    // A-05/A-06: URL derivada de NEXT_PUBLIC_API_URL (sem fallback em produção); http -> ws, https -> wss.
+    const destino = construirUrlWebSocket(process.env.NEXT_PUBLIC_API_URL, "/ws/barbeiro", {
+      producao: process.env.NODE_ENV === "production",
+      protocoloPagina: window.location.protocol,
+    });
 
-    if (!token) {
+    if (!destino.ok) {
+      console.error("WebSocket do barbeiro indisponível: configuração da API ausente ou inválida.");
+      return;
+    }
+
+    if (!obterToken()) {
       console.error("Token do barbeiro não encontrado.");
       return;
     }
 
-    const socket = new WebSocket(`${WS_URL}/ws/barbeiro`);
-
-    socket.onopen = () => { 
-      socket.send(
-        JSON.stringify({
-          token: token,
-        }),
-      );
-    };
-
-    socket.onmessage = async (event) => {
-      try {
-        const mensagem = JSON.parse(event.data); 
- 
+    // A-06: reconexão com backoff (1-30 s, jitter ±20%); para em 1008, sem token ou na limpeza.
+    const conexao = criarConexaoReconectavel({
+      url: destino.url,
+      obterToken,
+      aoReceber: async (mensagem) => {
         switch (mensagem.tipo) {
           case "novo_agendamento": 
             await buscarAtendimentos();
@@ -234,29 +234,16 @@ export default function Barbeiro() {
           default:
             console.log("Evento WebSocket não tratado:", mensagem.tipo);
         }
-      } catch (error) {
-        console.error("Erro ao processar evento WebSocket:", error);
-      }
-    };
-
-    socket.onerror = (error) => {
-      console.warn("Erro no WebSocket BARBEIRO:", {
-        evento: error.type,
-        estado: socket.readyState,
-        url: socket.url,
-      });
-    };
-
-    socket.onclose = (event) => {
-      console.log("WebSocket BARBEIRO fechado:", {
-        codigo: event.code,
-        motivo: event.reason,
-        encerramentoNormal: event.wasClean,
-      });
-    };
+      },
+      // Eventos perdidos durante a queda: recarrega as duas fontes, uma independente da outra.
+      aoReconectar: () => Promise.allSettled([buscarAtendimentos(), buscarRelatorio()]),
+      WebSocketImpl: WebSocket,
+      agendar: (funcao, atraso) => setTimeout(funcao, atraso),
+      cancelar: (id) => clearTimeout(id),
+    });
 
     return () => {
-      socket.close();
+      conexao.parar();
     };
   }, []);
 
