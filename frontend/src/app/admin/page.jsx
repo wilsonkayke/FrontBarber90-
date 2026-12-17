@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import AdminLayout from "../../components/admin/AdminLayout";
 import StatCard from "../../components/admin/StatCard";
 import BarberTable from "../../components/admin/barberTable"; 
+import { construirUrlWebSocket } from "../../lib/wsUrl";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -149,7 +150,18 @@ useEffect(() => {
     return;
   }
 
-  const socket = new WebSocket("ws://127.0.0.1:8000/ws/admin");
+  // A-05: URL derivada de NEXT_PUBLIC_API_URL (sem o fallback HTTP da página); http -> ws, https -> wss.
+  const destino = construirUrlWebSocket(process.env.NEXT_PUBLIC_API_URL, "/ws/admin", {
+    producao: process.env.NODE_ENV === "production",
+    protocoloPagina: window.location.protocol,
+  });
+
+  if (!destino.ok) {
+    console.error("WebSocket do administrador indisponível: configuração da API ausente ou inválida.");
+    return;
+  }
+
+  const socket = new WebSocket(destino.url);
 
   socket.onopen = () => { 
 
@@ -172,6 +184,12 @@ socket.onmessage = async (event) => {
 
       case "cliente_chamado":
       case "presenca_confirmada":
+        await carregarDashboard();
+        break;
+
+      // A-05: fila, lista e desistências do dia vêm do dashboard; o faturamento só soma finalizados.
+      case "novo_agendamento":
+      case "cliente_desistiu":
         await carregarDashboard();
         break;
 
