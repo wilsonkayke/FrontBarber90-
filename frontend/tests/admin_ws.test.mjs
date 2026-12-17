@@ -1,4 +1,4 @@
-// A-05: verificações estáticas do WebSocket do painel administrativo (node --test; sem dependências).
+// A-05/A-06-adm: verificações estáticas do WebSocket do painel administrativo (node --test; sem dependências).
 // Validação estática: não abre conexão, não executa o React e não prova atualização em tempo de execução.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -59,28 +59,46 @@ test("URL vem do helper com NEXT_PUBLIC_API_URL original e endpoint /ws/admin", 
   assert.match(BLOCO, /protocoloPagina: window\.location\.protocol/);
 });
 
-test("configuracao invalida: retorna antes de criar o WebSocket, com mensagem generica", () => {
+test("configuracao invalida ou sem token: retorna antes de criar a conexao, com mensagem generica", () => {
+  const semToken = BLOCO.indexOf("if (!obterToken())");
   const guarda = BLOCO.indexOf("if (!destino.ok)");
-  const criacao = BLOCO.indexOf("new WebSocket(destino.url)");
-  assert.ok(guarda > 0 && criacao > guarda);
-  const trecho = BLOCO.slice(guarda, criacao);
-  assert.match(trecho, /console\.error\("[^"$`]+"\);\s*return;/);
+  const criacao = BLOCO.indexOf("criarConexaoReconectavel({");
+  assert.ok(semToken > 0 && guarda > semToken && criacao > guarda);
+  const trecho = BLOCO.slice(guarda, BLOCO.indexOf("return;", guarda) + "return;".length);
+  assert.match(trecho, /console\.error\("[^"$`]+"\);\s*return;$/);
   assert.equal(/destino\.(erro|url)|NEXT_PUBLIC|token/.test(trecho), false, "mensagem nao expoe configuracao nem token");
-  assert.equal((BLOCO.match(/new WebSocket\(/g) || []).length, 1);
+  assert.equal(/new WebSocket\(/.test(BLOCO), false, "conexao so pelo modulo de reconexao");
 });
 
-test("token so na primeira mensagem (onopen), nunca na URL", () => {
-  assert.match(BLOCO, /socket\.onopen = \(\) => \{\s*socket\.send\(\s*JSON\.stringify\(\{\s*token: token,\s*\}\)/);
-  const criacao = BLOCO.match(/new WebSocket\(([^)]*)\)/)[1];
-  assert.equal(criacao, "destino.url");
-  assert.equal((BLOCO.match(/token/g) || []).length > 0, true);
+test("A-06-adm: reutiliza o modulo de reconexao com dependencias reais do navegador", () => {
+  assert.match(PAGINA, /import \{ criarConexaoReconectavel \} from "\.\.\/\.\.\/lib\/wsReconectavel";/);
+  assert.equal((BLOCO.match(/criarConexaoReconectavel\(/g) || []).length, 1);
+  assert.match(BLOCO, /url: destino\.url,/);
+  assert.match(BLOCO, /WebSocketImpl: WebSocket,/);
+  assert.match(BLOCO, /agendar: \(funcao, atraso\) => setTimeout\(funcao, atraso\),/);
+  assert.match(BLOCO, /cancelar: \(id\) => clearTimeout\(id\),/);
+});
+
+test("token relido do armazenamento a cada uso, nunca na URL nem em registros", () => {
+  assert.match(BLOCO, /const obterToken = \(\) => localStorage\.getItem\("token"\);/);
+  assert.match(BLOCO, /\r?\n\s*obterToken,\r?\n/);
+  assert.equal(/const token\b|token: token/.test(BLOCO), false, "sem token capturado na montagem");
   assert.equal(/console\.(log|error|warn)\([^)]*token[^)]*\)/i.test(BLOCO.replace('"Token não encontrado."', "")), false);
 });
 
-test("ciclo de vida preservado: dependencia [autorizado] e fechamento na limpeza", () => {
+test("autorizacao administrativa preservada", () => {
+  assert.match(PAGINA, /const role = localStorage\.getItem\("role"\);\s*if \(role !== "admin"\) \{\s*router\.replace\("\/agenda"\);\s*return;\s*\}\s*setAutorizado\(true\);/);
+  assert.ok(BLOCO.indexOf("if (!autorizado) return;") < BLOCO.indexOf("criarConexaoReconectavel({"));
+});
+
+test("apos reconexao recarrega dashboard e relatorio de forma independente", () => {
+  assert.match(BLOCO, /aoReconectar: \(\) => Promise\.allSettled\(\[carregarDashboard\(\), buscarRelatorio\(\)\]\),/);
+});
+
+test("ciclo de vida preservado: dependencia [autorizado] e parar() na limpeza", () => {
   assert.match(BLOCO, /if \(!autorizado\) return;/);
-  assert.match(BLOCO, /return \(\) => \{\s*socket\.close\(\);\s*\};\s*\}, \[autorizado\]\);$/);
-  assert.equal(/setTimeout|setInterval|reconect|reconnect/i.test(BLOCO), false, "sem reconexao (A-06)");
+  assert.match(BLOCO, /return \(\) => \{\s*conexao\.parar\(\);\s*\};\s*\}, \[autorizado\]\);$/);
+  assert.equal(/socket\.close|setInterval/.test(BLOCO), false);
 });
 
 test("os seis eventos enviados aos admins existem no backend", () => {

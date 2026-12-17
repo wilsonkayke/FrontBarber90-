@@ -5,6 +5,7 @@ import AdminLayout from "../../components/admin/AdminLayout";
 import StatCard from "../../components/admin/StatCard";
 import BarberTable from "../../components/admin/barberTable"; 
 import { construirUrlWebSocket } from "../../lib/wsUrl";
+import { criarConexaoReconectavel } from "../../lib/wsReconectavel";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -143,9 +144,10 @@ export default function AdminDashboard() {
 useEffect(() => {
   if (!autorizado) return;
 
-  const token = localStorage.getItem("token");
+  // Token relido a cada tentativa e no envio (logout/troca de sessão).
+  const obterToken = () => localStorage.getItem("token");
 
-  if (!token) {
+  if (!obterToken()) {
     console.error("Token não encontrado.");
     return;
   }
@@ -161,21 +163,11 @@ useEffect(() => {
     return;
   }
 
-  const socket = new WebSocket(destino.url);
-
-  socket.onopen = () => { 
-
-    socket.send(
-      JSON.stringify({
-        token: token,
-      })
-    );
-  };
-
-socket.onmessage = async (event) => {
-  try {
-    const mensagem = JSON.parse(event.data);
-   
+  // A-06: reconexão com backoff (1-30 s, jitter ±20%); para em 1008, sem token ou na limpeza.
+  const conexao = criarConexaoReconectavel({
+    url: destino.url,
+    obterToken,
+    aoReceber: async (mensagem) => {
     switch (mensagem.tipo) {
       case "prazo_expirado": 
 
@@ -204,28 +196,16 @@ socket.onmessage = async (event) => {
           mensagem.tipo
         );
     }
-  } catch (error) {
-    console.error(
-      "Erro ao processar mensagem WebSocket:",
-      error
-    );
-  }
-};
-
-  socket.onerror = (error) => {
-    console.error(" Erro no WebSocket ADMIN:", error);
-  };
-
-  socket.onclose = (event) => {
-    console.log(
-      "WebSocket ADMIN fechado:",
-      event.code,
-      event.reason
-    );
-  };
+    },
+    // Eventos perdidos durante a queda: recarrega as duas fontes, uma independente da outra.
+    aoReconectar: () => Promise.allSettled([carregarDashboard(), buscarRelatorio()]),
+    WebSocketImpl: WebSocket,
+    agendar: (funcao, atraso) => setTimeout(funcao, atraso),
+    cancelar: (id) => clearTimeout(id),
+  });
 
   return () => {
-    socket.close();
+    conexao.parar();
   };
 }, [autorizado]);
 
