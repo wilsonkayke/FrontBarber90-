@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
-from jose import jwt
+import jwt
 
 MODULES = ("app.utils.jwt_config", "app.utils.jwt_handler", "app.dependencies.auth")
 USER_ID = "64b7f0c2a1b2c3d4e5f60718"

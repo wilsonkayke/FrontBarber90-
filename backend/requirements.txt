@@ -8,7 +8,6 @@ click==8.4.1
 colorama==0.4.6
 cryptography==50.0.2
 dnspython==2.9.2
-ecdsa==0.19.2
 email_validator==2.2.0
 fastapi==0.115.3
 google-auth==2.53.0
@@ -21,14 +20,12 @@ pyasn1_modules==0.4.2
 pycparser==3.0
 pydantic==2.13.4
 pydantic_core==2.46.4
+PyJWT==2.15.1
 pymongo==4.20.3
 python-dotenv==1.2.2
-python-jose==3.3.0
 PyYAML==6.0.4
 requests==2.34.2
 resend==2.32.2
-rsa==4.9.1
-six==1.17.0 
 starlette==0.41.3
 typing-inspection==0.4.2
 typing_extensions==4.15.0

@@ -1,6 +1,7 @@
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from jose import JWTError, ExpiredSignatureError, jwt
+import jwt
+from jwt import ExpiredSignatureError, PyJWTError
 
 # 🔐 Config (centralizada em app.utils.jwt_config)
 from app.utils.jwt_config import ALGORITHM, get_jwt_settings
@@ -18,7 +19,7 @@ def verify_token(token: str):
         return payload
     except ExpiredSignatureError:
         return "expired"
-    except JWTError:
+    except PyJWTError:
         return None
 
 

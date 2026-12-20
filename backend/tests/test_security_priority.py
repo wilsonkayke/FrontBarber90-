@@ -20,7 +20,7 @@ import pytest
 from bson import ObjectId
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
-from jose import jwt
+import jwt
 
 APP = Path(__file__).resolve().parents[1] / "app"
 MODULES = ("app.utils.jwt_config", "app.utils.jwt_handler", "app.utils.password_reset", "app.dependencies.auth")

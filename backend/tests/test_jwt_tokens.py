@@ -7,7 +7,12 @@ credencial é exibido: as chaves são geradas em tempo de execução e as
 asserções comparam apenas valores booleanos ou campos não sensíveis.
 """
 
+import base64
+import calendar
+import hashlib
+import hmac
 import importlib
+import json
 import secrets
 import string
 import sys
@@ -15,7 +20,7 @@ import time
 from datetime import datetime, timedelta
 
 import pytest
-from jose import jwt
+import jwt
 
 MODULES = ("app.utils.jwt_config", "app.utils.jwt_handler", "app.dependencies.auth")
 _UNSET = object()
@@ -25,6 +30,26 @@ PAYLOAD = {"id": "64b7f0c2a1b2c3d4e5f60718", "role": "cliente"}
 
 def _valid_key():
     return secrets.token_urlsafe(48)
+
+
+def _forjar_hs256(claims, key):
+    """Assina um token HS256 sem a biblioteca JWT (INF-16, decisão D6).
+
+    O PyJWT 2.15 recusa emitir token com chave HMAC vazia (GHSA-pxh4-856f-4h89);
+    o cenário precisa de um token forjado com a própria chave inválida para provar
+    que a aplicação recusa a configuração antes de validar. Mesmo formato do
+    python-jose: cabeçalho {"alg","typ"} ordenado e exp em segundos UTC.
+    """
+    def b64(dados):
+        return base64.urlsafe_b64encode(dados).rstrip(b"=")
+
+    claims = {k: calendar.timegm(v.utctimetuple()) if isinstance(v, datetime) else v
+              for k, v in claims.items()}
+    cabecalho = b64(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":"), sort_keys=True).encode())
+    corpo = b64(json.dumps(claims, separators=(",", ":")).encode())
+    entrada = cabecalho + b"." + corpo
+    assinatura = b64(hmac.new(key.encode(), entrada, hashlib.sha256).digest())
+    return (entrada + b"." + assinatura).decode()
 
 
 def _forget_modules():
@@ -103,10 +128,9 @@ def test_configuracao_invalida_impede_emissao_de_token_de_redefinicao(load_jwt, 
 @pytest.mark.parametrize("secret", _invalid_keys())
 def test_configuracao_invalida_impede_validacao_de_token(load_jwt, secret):
     key = secret.strip() if secret is not _UNSET else ""
-    forged = jwt.encode(
+    forged = _forjar_hs256(
         {**PAYLOAD, "role": "admin", "exp": datetime.utcnow() + timedelta(minutes=5)},
         key,
-        algorithm="HS256",
     )
     handler, auth = load_jwt(secret)
     with pytest.raises(Exception) as exc_info:

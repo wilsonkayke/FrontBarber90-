@@ -1,4 +1,5 @@
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError
 from datetime import datetime, timedelta
 
 from app.utils.jwt_config import ALGORITHM, get_jwt_settings
@@ -21,7 +22,7 @@ def verify_token(token: str):
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
         return payload
-    except JWTError:
+    except PyJWTError:
         return None 
     
 #Reset token functions (Alterar senha) 
@@ -51,7 +52,7 @@ def verify_reset_token(token):
        
        return payload.get("user_id")
     
-    except JWTError:
+    except PyJWTError:
         return None
 
 
@@ -60,7 +61,7 @@ def verify_reset_claims(token):
     settings = get_jwt_settings()
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
-    except JWTError:
+    except PyJWTError:
         return None
     user_id, jti = payload.get("user_id"), payload.get("jti")
     if payload.get("type") != "password_resert" or not isinstance(user_id, str) or not isinstance(jti, str) or not jti:
