@@ -20,6 +20,7 @@ agendamentos_collection = db["agendamentos"]
 atendidos_collection = db["atendidos"]
 desistencias_collection = db["desistencias"]
 barbeiros_collection = db["barbeiros"]
+servicos_collection = db["servicos"]
 
 
 
@@ -422,6 +423,14 @@ async def get_relatorio_atendimentos(
                 }
             },
 
+            # Ordem cronológica: o $push do relatório segue a ordem de entrada
+            # e o $group anterior não garante ordem alguma.
+            {
+                "$sort": {
+                    "data_datetime": 1
+                }
+            },
+
             # =====================================================
             # 8. CALCULA OS INDICADORES
             # =====================================================
@@ -606,6 +615,26 @@ async def get_relatorio_atendimentos(
         # =========================================================
 
         if resultado:
+            itens = [
+                servico
+                for dia in resultado[0]["relatorio"]
+                for servico in dia["servicos"]
+            ]
+
+            # Nome atual do catálogo, inclusive de serviços inativos (o histórico
+            # não guarda o nome). None: serviço removido ou registro sem id.
+            ids = {servico.get("servico_id") for servico in itens} - {None}
+            nomes = {
+                servico["_id"]: servico.get("nome")
+                for servico in servicos_collection.find(
+                    {"_id": {"$in": list(ids)}},
+                    {"nome": 1}
+                )
+            }
+
+            for servico in itens:
+                servico["nome"] = nomes.get(servico.get("servico_id"))
+
             return resultado[0]
 
         return {
