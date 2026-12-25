@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Sidebar from "./Sidebar";
 import { LogOut } from "lucide-react";
+import { limparSessao } from "../../utils/authStorage";
 
 export default function Topbar() {
   const router = useRouter();
@@ -32,7 +33,7 @@ export default function Topbar() {
       window.google.accounts.id.disableAutoSelect();
     }
 
-    localStorage.clear();
+    limparSessao();
     sessionStorage.clear();
     // Limpar o cookie "g_state"
     document.cookie =

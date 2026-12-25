@@ -1,7 +1,9 @@
 "use client";
 
-import { UserPlus, LogIn, User, Eye, EyeOff, Lock } from "lucide-react";
-import Link from "next/link";
+import { Mail, ArrowLeft, Eye, EyeOff, Lock } from "lucide-react";
+
+import CadastroForms from "../Cadastro/CadastroForms";
+import RecuperarSenhaForms from "../RecuperarSenha/RecuperarSenhaForms";
 
 export default function LoginForms({
   email,
@@ -13,185 +15,347 @@ export default function LoginForms({
   mostrarSenha,
   setMostrarSenha,
   entrar,
+  entrando = false,
+  ultimoMetodo,
+
+  etapa,
+  setEtapa,
+  usuario,
+  setUsuario,
+  confirmarSenha,
+  setConfirmarSenha,
+  mostrarConfirmarSenha,
+  setMostrarConfirmarSenha,
+  cadastrar,
+  cadastrando,
+  recuperarSenha,
+  recuperando,
 }) {
   return (
-    /*Pai*/
-    <main className="flex flex-col items-center justify-center min-h-screen bg-slate-950 px-4 py-8 gap-8">
-      
-      {/* Card Principal */}
-      <div className="bg-white shadow-2xl rounded-3xl overflow-hidden w-full max-w-6xl grid md:grid-cols-2">
-        {/* Lado esquerdo */}
-        <div className="flex flex-col justify-center items-center bg-slate-900 text-white p-6 sm:p-10 relative">
-          {/* Overlay */}
-          <div className="absolute inset-0 bg-black/10"></div>
+    <main className="relative flex flex-col min-h-dvh bg-slate-950 text-white overflow-hidden">
+      {/* Imagem de fundo */}
+      <div className="absolute inset-x-0 top-0 h-[45dvh]">
+        <img
+          src="/imagens/principal.jpg"
+          alt=""
+          className="w-full h-full object-cover select-none"
+        />
 
-          {/* Conteúdo */} 
-          <div className="relative z-10 text-center"> 
-            <div className="flex justify-center mb-4 md:mb-6">
-              <img
-                src="/imagens/BarberFlowRedondo.png"
-                alt="Logo BarberSpace"
-                className="h-24 w-auto md:h-24 object-contain select-none"
-              />
-            </div>
-
-            <h1 className="text-3xl md:text-5xl font-bold mb-2 md:mb-4 tracking-tight animate-bounce">
-              BarberFlow
-            </h1> 
- 
-            <div className="w-16 md:w-24 h-1 bg-amber-500 rounded-full mx-auto mb-4 md:mb-8"></div>
-
-            <div className="hidden md:block"> 
-              <h2 className="text-3xl font-semibold mb-4">
-                Bem-vindo de volta
-              </h2>
-
-              <p className="text-slate-300 text-lg leading-relaxed max-w-sm">
-                Entre na plataforma e gerencie seus agendamentos de forma fácil
-                e rápida.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Lado direito */}
-        <div className="p-6 sm:p-10 flex flex-col justify-center">
-          {/* Título */}
-          <h1 className="text-3xl sm:text-4xl font-bold text-gray-800">
-            Entrar
-          </h1>
-
-          <p className="text-gray-500 mt-2 mb-8">
-            Acesse sua conta para continuar
-          </p>
-
-          <p className="bg-slate-400 text-black mt-2 mb-8 text-sm rounded-2xl p-2 text-center">
-            <span>
-              ⚠️ Estamos em fase de desenvolvimento!
-            </span>  Cadastro/login pode demorar 90 segundos para ser processado. Obrigado pela paciência!
-          </p>
-
-          {/* Mensagem erro */}
-          {msgErro && (
-            <div className="bg-red-50 text-amber-600 p-3 mb-4 rounded-xl text-sm text-center border border-red-200">
-              {msgErro}
-            </div>
-          )}
-
-          {/* Mensagem sucesso */}
-          {msgSucesso && (
-            <div className="bg-emerald-50 text-emerald-600 p-3 mb-4 rounded-xl text-sm text-center border border-emerald-200">
-              {msgSucesso}
-            </div>
-          )}
-
-          {/* Email */}
-          <div className="mb-4">
-            <label className="block text-sm font-medium mb-2 text-gray-700">
-              Email
-            </label>
-
-            <div className="relative"> 
-              <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-                📧
-              </div>
-
-              <input
-                type="text"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Digite seu email"
-                className="w-full border border-gray-300 rounded-xl p-3 pl-12 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition"
-              />
-            </div>
-          </div>
-
-          {/* Senha */}
-          <div className="mb-2">
-            <label className="block text-sm font-medium mb-2 text-gray-700">
-              Senha
-            </label>
-
-            <div className="relative"> 
-              <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-                🔒
-              </div>
-
-              <input
-                type={mostrarSenha ? "text" : "password"}
-                value={senha}
-                onChange={(e) => setSenha(e.target.value)}
-                placeholder="Digite sua senha"
-                className="w-full border border-gray-300 rounded-xl p-3 pl-12 pr-12 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition"
-              />
- 
-              <button
-                type="button"
-                onClick={() => setMostrarSenha(!mostrarSenha)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 transition"
-              >
-                {mostrarSenha ? "🙈" : "👁"}
-              </button>
-            </div>
-          </div>
-
-          {/* Extras */}
-          <div className="flex items-center justify-between mb-6 mt-2">
-            <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
-              <input type="checkbox" className="accent-rose-600" />
-              Lembrar de mim
-            </label>
-
-            <Link
-              href="/forgot-password"
-              className="text-sm font-medium text-amber-600 hover:text-amber-700 hover:underline"
-            >
-              Esqueceu a senha?
-            </Link>
-          </div>
-
-          {/* Botão */}
-          <button
-            onClick={entrar}
-            className="w-full bg-amber-600 hover:bg-amber-700 active:scale-95 text-white py-3 rounded-xl text-sm sm:text-base font-semibold transition duration-200 shadow-md hover:shadow-amber-600/20"
-          >
-            Entrar
-          </button>
-
-          {/* Divisor */}
-          <div className="flex items-center gap-4 my-6">
-            <div className="flex-1 h-px bg-gray-200"></div>
-
-            <span className="text-sm text-gray-400 font-medium">OU</span>
-
-            <div className="flex-1 h-px bg-gray-200"></div>
-          </div>
-
-          {/* Google */}
-          <div className="mt-04 flex justify-center">
-            <div id="googleButton" />
-          </div>
-
-          {/* Cadastro */}
-          <p className="text-center mt-6 text-sm sm:text-base text-gray-600">
-            Não possui conta?{" "}
-            <a
-              href="/cadastro"
-              className="text-amber-600 font-bold hover:text-amber-700 hover:underline"
-            >
-              Criar conta
-            </a>
-          </p>
-        </div>
+        {/* Degradê da imagem */}
+        <div className="absolute inset-0 bg-linear-to-b from-transparent from-20% via-slate-950/70 via-75% to-slate-950 to-100%" />
       </div>
 
-      {/* Footer */}
-      <footer className="text-slate-400 text-sm text-center">
-        <p>
-          Copyright &copy; 2025-2026 BarberFlow - Todos os direitos reservados
-        </p>
-      </footer>
-      
+      {/* Conteúdo principal */}
+      <div className="relative z-10 flex flex-1 flex-col justify-end items-center w-full max-w-md mx-auto px-6 pt-[40dvh] pb-8">
+        {/* Identidade visual */}
+        <div className="flex flex-col items-center text-center mb-8">
+          <img
+            src="/imagens/BarberFlowRedondo.png"
+            alt="Logo BarberFlow"
+            className="h-24 w-auto object-contain select-none"
+          />
+
+          <h1 className="text-3xl md:text-4xl font-bold tracking-tight mt-3">
+            BarberFlow
+          </h1>
+
+          <div className="w-16 h-1 bg-amber-500 rounded-full mt-3 mb-4" />
+
+          <p className="text-slate-400 text-sm">
+            Seu próximo corte começa aqui.
+          </p>
+        </div>
+
+        {/* Aviso de desenvolvimento */}
+        <div className="w-full bg-slate-800/70 border border-slate-700 rounded-xl p-3 mb-5">
+          <p className="text-slate-300 text-xs text-center leading-relaxed">
+            ⚠️ Estamos em fase de desenvolvimento!
+            <br />
+            Cadastro e login podem demorar até 90 segundos. Obrigado pela
+            paciência!
+          </p>
+        </div>
+
+        {/* Mensagem de erro */}
+        {msgErro && (
+          <div
+            role="alert"
+            className="w-full bg-red-950/50 text-red-300 border border-red-800 rounded-xl p-3 mb-4 text-sm text-center"
+          >
+            {msgErro}
+          </div>
+        )}
+
+        {/* Mensagem de sucesso */}
+        {msgSucesso && (
+          <div
+            role="status"
+            className="w-full bg-emerald-950/50 text-emerald-300 border border-emerald-800 rounded-xl p-3 mb-4 text-sm text-center"
+          >
+            {msgSucesso}
+          </div>
+        )}
+        {/* Opções de autenticação */}
+        <div className="w-full max-w-[400px]">
+          {/* Tela inicial */}
+          <div
+            className={etapa === "inicio" ? "flex flex-col gap-3" : "hidden"}
+          >
+            {/* Google */}
+            <div className="relative w-full">
+              {ultimoMetodo === "google" && (
+                <span
+                  className="absolute -top-2 right-2 z-10
+        bg-slate-700 text-slate-200 text-[10px]
+        font-medium px-2 py-0.5 rounded-md
+        border border-slate-600 pointer-events-none"
+                >
+                  Último utilizado
+                </span>
+              )}
+
+              <div
+                id="googleContainer"
+                inert={entrando}
+                aria-busy={entrando}
+                className={`flex justify-center w-full min-w-0 ${
+                  entrando ? "pointer-events-none opacity-50" : ""
+                }`}
+              >
+                <div
+                  id="googleButton"
+                  className="flex justify-center w-full min-w-0"
+                />
+              </div>
+            </div>
+
+            {/* E-mail */}
+            <div className="relative w-full">
+              {ultimoMetodo === "email" && (
+                <span
+                  className="absolute -top-2 right-2 z-10
+        bg-slate-700 text-slate-200 text-[10px]
+        font-medium px-2 py-0.5 rounded-md
+        border border-slate-600 pointer-events-none"
+                >
+                  Último utilizado
+                </span>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setEtapa("login")}
+                disabled={entrando}
+                className="flex items-center justify-center gap-3
+  w-full bg-slate-800 text-white font-medium
+  rounded-xl py-2 px-4 border border-slate-700
+  transition-colors hover:bg-slate-700
+  disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Mail size={20} />
+                Continuar com e-mail
+              </button>
+            </div>
+            {entrando && (
+              <p role="status" className="text-sm text-slate-400 text-center">
+                Autenticando sua conta...
+              </p>
+            )}
+          </div>
+
+          {/* Formulário de login */}
+          {etapa === "login" && (
+            <div className="flex flex-col gap-4">
+              {/* Voltar */}
+              <button
+                type="button"
+                onClick={() => setEtapa("inicio")}
+                disabled={entrando}
+                className="flex items-center gap-2 text-slate-400
+  hover:text-white text-sm self-start transition-colors
+  disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <ArrowLeft size={18} />
+                Voltar
+              </button>
+
+              {/* Título */}
+              <div>
+                <h2 className="text-2xl font-bold">Acesse sua conta</h2>
+
+                <p className="text-sm text-slate-400 mt-1">
+                  Informe seus dados para continuar.
+                </p>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  entrar();
+                }}
+                className="flex flex-col gap-4"
+              >
+                {/* E-mail */}
+                <div className="flex flex-col gap-2">
+                  <label htmlFor="email" className="text-sm font-medium">
+                    E-mail
+                  </label>
+
+                  <div className="relative">
+                    <Mail
+                      size={18}
+                      className="absolute left-3 top-1/2
+              -translate-y-1/2 text-slate-400"
+                    />
+                    <input
+                      id="email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="Seu e-mail"
+                      autoComplete="email"
+                      required
+                      disabled={entrando}
+                      className="w-full bg-slate-900 border
+  border-slate-700 rounded-xl py-3 pl-10 pr-4
+  text-white placeholder:text-slate-500
+  outline-none focus:border-amber-500
+  transition-colors disabled:opacity-50
+  disabled:cursor-not-allowed"
+                    />
+                  </div>
+                </div>
+
+                {/* Senha */}
+                <div className="flex flex-col gap-2">
+                  <label htmlFor="senha" className="text-sm font-medium">
+                    Senha
+                  </label>
+
+                  <div className="relative">
+                    <Lock
+                      size={18}
+                      className="absolute left-3 top-1/2
+              -translate-y-1/2 text-slate-400"
+                    />
+
+                    <input
+                      id="senha"
+                      type={mostrarSenha ? "text" : "password"}
+                      value={senha}
+                      onChange={(e) => setSenha(e.target.value)}
+                      placeholder="Sua senha"
+                      autoComplete="current-password"
+                      required
+                      disabled={entrando}
+                      className="w-full bg-slate-900 border
+  border-slate-700 rounded-xl py-3 pl-10 pr-12
+  text-white placeholder:text-slate-500
+  outline-none focus:border-amber-500
+  transition-colors disabled:opacity-50
+  disabled:cursor-not-allowed"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => setMostrarSenha(!mostrarSenha)}
+                      disabled={entrando}
+                      aria-label={
+                        mostrarSenha ? "Ocultar senha" : "Mostrar senha"
+                      }
+                      className="absolute right-3 top-1/2
+  -translate-y-1/2 text-slate-400 hover:text-white
+  disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {mostrarSenha ? <EyeOff size={20} /> : <Eye size={20} />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Recuperação de senha */}
+                <button
+                  type="button"
+                  onClick={() => setEtapa("recuperar")}
+                  disabled={entrando}
+                  className="text-sm text-amber-400 self-end
+  hover:text-amber-300 hover:underline
+  transition-colors disabled:opacity-50
+  disabled:cursor-not-allowed"
+                >
+                  Esqueci minha senha
+                </button>
+
+                {/* Entrar */}
+                <button
+                  type="submit"
+                  disabled={entrando}
+                  className="w-full bg-amber-500 hover:bg-amber-400
+  text-slate-950 font-semibold py-3 rounded-xl
+  transition-colors disabled:opacity-50
+  disabled:cursor-not-allowed"
+                >
+                  {entrando ? "Entrando..." : "Entrar"}
+                </button>
+              </form>
+
+              {/* Cadastro */}
+              <p className="text-sm text-slate-400 text-center">
+                Não possui conta?{" "}
+                <button
+                  type="button"
+                  onClick={() => setEtapa("cadastro")}
+                  disabled={entrando}
+                  className="text-amber-400 font-medium hover:underline
+  disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Cadastre-se
+                </button>
+              </p>
+            </div>
+          )}
+          {etapa === "cadastro" && (
+            <CadastroForms
+              email={email}
+              setEmail={setEmail}
+              usuario={usuario}
+              setUsuario={setUsuario}
+              senha={senha}
+              setSenha={setSenha}
+              confirmarSenha={confirmarSenha}
+              setConfirmarSenha={setConfirmarSenha}
+              mostrarSenha={mostrarSenha}
+              setMostrarSenha={setMostrarSenha}
+              mostrarConfirmarSenha={mostrarConfirmarSenha}
+              setMostrarConfirmarSenha={setMostrarConfirmarSenha}
+              cadastrar={cadastrar}
+              cadastrando={cadastrando}
+              onVoltar={() => setEtapa("login")}
+            />
+          )}
+          {/* Recuperação de senha */}
+          {etapa === "recuperar" && (
+            <RecuperarSenhaForms
+              email={email}
+              setEmail={setEmail}
+              recuperarSenha={recuperarSenha}
+              recuperando={recuperando}
+              onVoltar={() => setEtapa("login")}
+            />
+          )}
+        </div>
+
+        {/* Política de Privacidade e Termos */}
+        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 mt-6 text-xs text-slate-400">
+          <span>Política de Privacidade</span>
+          <span>Termos de Uso</span>
+        </div>
+
+        {/* Footer */}
+        <footer className="mt-8 text-slate-500 text-xs text-center">
+          <p>Copyright &copy; 2025-2026 BarberFlow</p>
+          <p className="mt-1">Todos os direitos reservados</p>
+        </footer>
+      </div>
     </main>
   );
-} 
+}

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { limparSessao } from "../../utils/authStorage";
 
 export function Topbarbarber() {
   const [userName, setUserName] = useState(null);
@@ -12,12 +13,11 @@ export function Topbarbarber() {
     document.cookie = "token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
 
     // 2. Opcional: Se ainda usar o localStorage para outras coisas, limpe-o também
-    localStorage.removeItem('token');
+    limparSessao();
 
     // 3. Força um redirecionamento limpo
     router.refresh(); // Limpa caches locais do Next.js
     router.push("/login");
-     
   };
 
   useEffect(() => {
@@ -31,7 +31,6 @@ export function Topbarbarber() {
   return (
     <header className="fixed top-2 left-2 right-2 md:left-25 md:right-25 z-50 flex items-center gap-4">
       <div className="relative flex w-full items-center justify-between rounded-3xl px-6 py-4">
-
         {/* Fundo */}
         <div
           className="
@@ -47,25 +46,20 @@ export function Topbarbarber() {
         />
 
         {/* Logo */}
-        <div className="z-10 font-bold text-black">
-          💈 BarberFlow
-        </div>
+        <div className="z-10 font-bold text-black">💈 BarberFlow</div>
 
         {/* Nome do barbeiro */}
-        <div className="z-10">
-            
-        </div>
+        <div className="z-10"></div>
 
         {/* Lado direito */}
         <div className="z-10 flex items-center gap-4">
           <button
-          onClick={sair}
-          className="bg-red-500 hover:bg-red-600 px-4 py-2 rounded-xl transition-colors"
+            onClick={sair}
+            className="bg-red-500 hover:bg-red-600 px-4 py-2 rounded-xl transition-colors"
           >
             Sair
           </button>
         </div>
-
       </div>
     </header>
   );
