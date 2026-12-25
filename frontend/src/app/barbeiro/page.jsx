@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { LayoutBarber } from "../../components/barbeiro/LayoutBarber";
 import { construirUrlWebSocket } from "../../lib/wsUrl";
 import { criarConexaoReconectavel } from "../../lib/wsReconectavel";
+import { nomeServico } from "../../lib/nomeServico";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
@@ -52,7 +53,7 @@ export default function Barbeiro() {
       ? item.data.split("-").reverse().slice(0, 2).join("/")
       : "N/A",
 
-    atendimentos: item.total_finalizados || 0,
+    atendimentos: item.total_finalizados,
   }));
 
   const dadosGraficoServicos = dadosAtendimentos.reduce((acumulado, dia) => {
@@ -70,10 +71,7 @@ export default function Barbeiro() {
         acumulado.push({
           servico_id: servico.servico_id,
           quantidade: servico.total,
-          nome:
-            servicos.find(
-              (item) => Number(item.id) === Number(servico.servico_id),
-            )?.nome || "Serviço desconhecido",
+          nome: nomeServico(servico),
         });
       }
     });

@@ -39,7 +39,7 @@ export function LayoutBarber({
           <BarberStatCard
             title="ATENDIMENTOS"
             value={dadosAtendimentos.reduce(
-              (total, item) => total + (item.total_finalizados || 0),
+              (total, item) => total + item.atendimentos,
               0,
             )}
             icon={Scissors}

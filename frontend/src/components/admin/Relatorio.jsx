@@ -12,10 +12,10 @@ import {
   ResponsiveContainer,
   CartesianGrid,
 } from "recharts";
+import { nomeServico } from "../../lib/nomeServico";
 
 export default function Relatorio({
   dadosRelatorio = [],
-  servicos = [],
   filtroStatus = "todos",
   setFiltroStatus,
   faturamentoHoje = 0,
@@ -33,8 +33,10 @@ export default function Relatorio({
   // DADOS DOS SERVIÇOS
   // =====================================================
 
-  const dadosGraficoServicos = dadosRelatorio.reduce((acumulado, dia) => {
+  const agruparServicos = (status) => dadosRelatorio.reduce((acumulado, dia) => {
     dia.servicos?.forEach((servico) => {
+      if (servico.status !== status) return;
+
       const existente = acumulado.find(
         (item) => item.servico_id === servico.servico_id,
       );
@@ -45,16 +47,20 @@ export default function Relatorio({
         acumulado.push({
           servico_id: servico.servico_id,
           quantidade: servico.total,
-          nome:
-            servicos.find(
-              (item) => Number(item.id) === Number(servico.servico_id),
-            )?.nome || "Serviço desconhecido",
+          nome: nomeServico(servico),
         });
       }
     });
 
     return acumulado;
   }, []);
+
+  // Os gráficos mostram finalizados; cancelados, só no filtro "Cancelados".
+  const mostrarCancelados = filtroStatus === "cancelados";
+
+  const dadosGraficoServicos = agruparServicos(
+    mostrarCancelados ? "cancelado" : "finalizado",
+  );
 
   // =====================================================
   // DADOS PARA O GRÁFICO DE MOVIMENTO POR DIA
@@ -65,7 +71,9 @@ export default function Relatorio({
       ? item.data.split("-").reverse().slice(0, 2).join("/")
       : "N/A",
 
-    atendimentos: (item.total_finalizados || 0) + (item.total_cancelados || 0),
+    atendimentos: mostrarCancelados
+      ? item.total_cancelados
+      : item.total_finalizados,
 
     finalizados: item.total_finalizados || 0,
     cancelados: item.total_cancelados || 0,
@@ -75,10 +83,14 @@ export default function Relatorio({
   // SERVIÇO MAIS UTILIZADO
   // =====================================================
 
+  // Somente finalizados. Empate: menor id; registros sem id ficam por último.
   const servicoMaisUtilizado =
-    dadosGraficoServicos.length > 0
-      ? [...dadosGraficoServicos].sort((a, b) => b.quantidade - a.quantidade)[0]
-      : null;
+    agruparServicos("finalizado").sort(
+      (a, b) =>
+        b.quantidade - a.quantidade ||
+        (a.servico_id == null) - (b.servico_id == null) ||
+        (a.servico_id < b.servico_id ? -1 : 1),
+    )[0] ?? null;
 
   // =====================================================
   // TOTAL DE ATENDIMENTOS
@@ -512,11 +524,15 @@ export default function Relatorio({
             </p>
 
             <h3 className="mt-1 text-lg font-bold text-white">
-              Atendimentos por serviço
+              {mostrarCancelados
+                ? "Cancelamentos por serviço"
+                : "Atendimentos por serviço"}
             </h3>
 
             <p className="mt-1 text-sm text-slate-500">
-              Quantidade de serviços realizados no período selecionado.
+              {mostrarCancelados
+                ? "Quantidade de cancelamentos por serviço no período selecionado."
+                : "Quantidade de serviços realizados no período selecionado."}
             </p>
           </div>
 
@@ -603,11 +619,15 @@ export default function Relatorio({
             </p>
 
             <h3 className="mt-1 text-lg font-bold text-white">
-              Evolução dos atendimentos
+              {mostrarCancelados
+                ? "Evolução dos cancelamentos"
+                : "Evolução dos atendimentos"}
             </h3>
 
             <p className="mt-1 text-sm text-slate-500">
-              Acompanhe o volume de atendimentos ao longo do período.
+              {mostrarCancelados
+                ? "Acompanhe o volume de cancelamentos ao longo do período."
+                : "Acompanhe o volume de atendimentos ao longo do período."}
             </p>
           </div>
 
@@ -650,7 +670,14 @@ export default function Relatorio({
                       borderRadius: "12px",
                       color: "#fff",
                     }}
-                    formatter={(value) => [`${value} atendimento(s)`, "Total"]}
+                    formatter={(value) => [
+                      `${value} ${
+                        filtroStatus === "cancelados"
+                          ? "cancelado(s)"
+                          : "atendimento(s)"
+                      }`,
+                      "Total",
+                    ]}
                   />
 
                   <Line
@@ -742,18 +769,10 @@ export default function Relatorio({
 
                         return true;
                       })
-                      .map((servicoItem) => {
-                        const servicoEncontrado = servicos.find(
-                          (s) =>
-                            Number(s.id) === Number(servicoItem.servico_id),
-                        );
-
-                        return {
-                          ...servicoItem,
-                          nome:
-                            servicoEncontrado?.nome || "Serviço não encontrado",
-                        };
-                      }) || [];
+                      .map((servicoItem) => ({
+                        ...servicoItem,
+                        nome: nomeServico(servicoItem),
+                      })) || [];
 
                   return (
                     <tr
