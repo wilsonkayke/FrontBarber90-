@@ -1,3 +1,8 @@
 {
-    "framework": "nextjs"
+    "framework": "nextjs",
+    "git": {
+        "deploymentEnabled": {
+            "int/candidata-01": false
+        }
+    }
 }
