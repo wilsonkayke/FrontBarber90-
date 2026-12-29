@@ -4,47 +4,28 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Sidebar from "./Sidebar";
 import { LogOut } from "lucide-react";
-import { limparSessao } from "../../utils/authStorage";
+import ErroAoSair from "../AuthContext/ErroAoSair";
+import { useSessao } from "../AuthContext/GuardaSessao";
 
 export default function Topbar() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [montado, setMontado] = useState(false);
-  const [usuario, setUsuario] = useState(null);
+  const sessao = useSessao();
+  const [falhaAoSair, setFalhaAoSair] = useState(false);
+  const usuario = sessao.usuario;
+  const nome = typeof usuario?.usuario === "string" ? usuario.usuario.trim() : "";
 
   useEffect(() => {
     setMontado(true);
-
-    if (typeof window !== "undefined") {
-      const userString = localStorage.getItem("user");
-      if (userString) {
-        try {
-          setUsuario(JSON.parse(userString));
-        } catch (e) {
-          console.error("Erro ao converter dados do usuário:", e);
-        }
-      }
-    }
   }, []);
 
-  const sair = () => {
-    // Desabilitar a seleção automática do Google Sign-In
-    if (typeof window !== "undefined" && window.google?.accounts?.id) {
-      window.google.accounts.id.disableAutoSelect();
-    }
-
-    limparSessao();
-    sessionStorage.clear();
-    // Limpar o cookie "g_state"
-    document.cookie =
-      "g_state=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
-
-    // Redirecionamento ou lógica de logout que você já usa aqui...
-    window.location.href = "/login";
-  };
+  // Sem sessão, a guarda encaminha
+  const sair = () => setFalhaAoSair(sessao.encerrar() === "falha");
 
   return (
     <>
+      <ErroAoSair visivel={falhaAoSair} />
       <header className="sticky top-0 z-50 mt-3 flex items-center justify-between p-4 bg-gray-200/50 backdrop-blur-sm shadow-sm rounded-3xl mx-4 ">
         {/* Esquerda */}
         <div className="flex items-center space-x-4 ">
@@ -80,7 +61,7 @@ export default function Topbar() {
         {/* Direita */}
         <div className="flex items-center space-x-4">
           <div className="hidden sm:block text-sm text-black font-medium">
-            Olá, {montado && usuario?.usuario ? usuario.usuario : "Felipe"}
+            Olá, {(montado && nome) || "Administrador"}
           </div>
 
           <button

@@ -3,32 +3,30 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import FilaForms from "../../components/Fila/FilaForms";
+import { SessaoObsoletaError } from "../../lib/sessao";
+import { useSessao } from "../../components/AuthContext/GuardaSessao";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 export default function FilaPage() {
   const [fila, setFila] = useState(null);
   const [agendamento, setAgendamento] = useState(null);
-  const [nomeUser, setNomeUser] = useState("");
   const [prazoExpirado, setPrazoExpirado] = useState(false);
+  // PC-02: pedidos, WebSocket e navegação presos à sessão que abriu a tela.
+  const sessao = useSessao();
+  const nomeUser = sessao.usuario?.usuario || "";
 
   const router = useRouter();
 
   // Guarda o ID do agendamento mais recente
   const agendamentoIdRef = useRef(null);
 
-  const getAuthHeaders = () => ({
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${localStorage.getItem("token")}`,
-  });
-
   const exit = async () => {
     try {
       console.log("Saindo da fila...");
 
-      const response = await fetch(`${API_URL}/fila/agendamentos/sair`, {
+      const response = await sessao.fetch(`${API_URL}/fila/agendamentos/sair`, {
         method: "DELETE",
-        headers: getAuthHeaders(),
       });
 
       if (!response.ok) {
@@ -38,40 +36,17 @@ export default function FilaPage() {
 
       router.push("/agenda");
     } catch (error) {
+      if (error instanceof SessaoObsoletaError) return;
       console.error("Erro ao sair:", error);
     }
   };
 
   useEffect(() => {
-    const dadosSalvo = localStorage.getItem("user");
-
-    if (!dadosSalvo) return;
-
-    try {
-      const usuarioObjeto = JSON.parse(dadosSalvo);
-      setNomeUser(usuarioObjeto.usuario || "");
-    } catch (erro) {
-      console.error("Erro ao analisar o usuário:", erro);
-    }
-  }, []);
-
-  useEffect(() => {
     let ativo = true;
-
-    const token = localStorage.getItem("token");
-
-    if (!token) {
-      router.replace("/login");
-      return;
-    }
 
     async function carregarFila() {
       try {
-        const response = await fetch(`${API_URL}/fila`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
+        const response = await sessao.fetch(`${API_URL}/fila`);
 
         if (!response.ok) {
           console.error("Erro ao carregar fila:", response.status);
@@ -84,19 +59,15 @@ export default function FilaPage() {
           setFila(data);
         }
       } catch (error) {
+        if (error instanceof SessaoObsoletaError) return;
         console.error("Erro ao carregar fila:", error);
       }
     }
 
     async function carregarAgendamento() {
       try {
-        const response = await fetch(
+        const response = await sessao.fetch(
           `${API_URL}/agendamentos/meu-agendamento`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          },
         );
 
         if (!response.ok) {
@@ -122,6 +93,7 @@ export default function FilaPage() {
               : null;
         }
       } catch (error) {
+        if (error instanceof SessaoObsoletaError) return;
         console.error("Erro ao carregar agendamento:", error);
       }
     }
@@ -141,8 +113,19 @@ export default function FilaPage() {
     let reconnectTimer = null;
     let tentativas = 0;
 
+    // Sessão encerrada ou trocada: fecha a conexão, que não reconecta.
+    function sessaoObsoleta() {
+      if (sessao.conferir()) return false;
+
+      const anterior = socket;
+      socket = null;
+      anterior?.close(1000, "Sessão encerrada");
+
+      return true;
+    }
+
     function conectarWebSocket() {
-      if (!ativo) return;
+      if (!ativo || sessaoObsoleta()) return;
 
       // Evita abrir duas conexões simultâneas
       if (
@@ -158,11 +141,11 @@ export default function FilaPage() {
       socket = novaConexao;
 
       novaConexao.onopen = () => {
-        if (!ativo || socket !== novaConexao) return;
+        if (!ativo || socket !== novaConexao || sessaoObsoleta()) return;
 
         //  console.log("✅ WebSocket aberto");
 
-        novaConexao.send(JSON.stringify({ token }));
+        novaConexao.send(JSON.stringify({ token: sessao.token }));
 
         tentativas = 0;
 
@@ -171,7 +154,7 @@ export default function FilaPage() {
       };
 
       novaConexao.onmessage = async (event) => {
-        if (!ativo || socket !== novaConexao) return;
+        if (!ativo || socket !== novaConexao || sessaoObsoleta()) return;
 
         try {
           const mensagem = JSON.parse(event.data);
@@ -240,6 +223,8 @@ export default function FilaPage() {
           return;
         }
 
+        if (!sessao.conferir()) return;
+
         tentativas += 1;
 
         const atraso = Math.min(1000 * 2 ** (tentativas - 1), 30000);
@@ -268,7 +253,7 @@ export default function FilaPage() {
         socket = null;
       }
     };
-  }, [router]);
+  }, [sessao]);
 
   if (!fila) {
     return <p>Carregando...</p>;

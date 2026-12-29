@@ -7,6 +7,7 @@ export default function RecuperarSenhaForms({
   setEmail,
   recuperarSenha,
   recuperando = false,
+  bloqueado = false,
   onVoltar,
 }) {
   return (
@@ -85,7 +86,7 @@ export default function RecuperarSenhaForms({
         {/* Enviar solicitação */}
         <button
           type="submit"
-          disabled={recuperando}
+          disabled={recuperando || bloqueado}
           className="w-full rounded-lg bg-amber-500 py-3
           font-semibold text-slate-950 hover:bg-amber-400
           transition-colors disabled:opacity-50

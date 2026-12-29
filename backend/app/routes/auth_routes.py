@@ -113,6 +113,7 @@ async def google_login(dados: GoogleLoginRequest, request: Request):
             "user": {
                 "id": str(user["_id"]),
                 "email": user["email"],
+                "usuario": user.get("usuario") or user["email"],
                 "role": user.get("role", "cliente")
             }
         }

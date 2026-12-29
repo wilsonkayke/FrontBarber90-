@@ -5,10 +5,13 @@ import { LayoutBarber } from "../../components/barbeiro/LayoutBarber";
 import { construirUrlWebSocket } from "../../lib/wsUrl";
 import { criarConexaoReconectavel } from "../../lib/wsReconectavel";
 import { nomeServico } from "../../lib/nomeServico";
+import { SessaoObsoletaError } from "../../lib/sessao";
+import { useSessao } from "../../components/AuthContext/GuardaSessao";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
-export default function Barbeiro() {
+// PC-02: pedidos e WebSocket presos à sessão da árvore que contém a tela.
+function Barbeiro({ sessao }) {
   // ==============================
   // ESTADOS
   // ==============================
@@ -28,25 +31,7 @@ export default function Barbeiro() {
   // ==============================
   // TOKEN
   // ==============================
-  const obterToken = () => {
-    if (typeof window === "undefined") {
-      return null;
-    }
-    return localStorage.getItem("token");
-  };
-
-  // ==============================
-  // HEADERS
-  // ==============================
-  const getHeaders = () => {
-    const token = obterToken();
-    return {
-      "Content-Type": "application/json",
-      ...(token && {
-        Authorization: `Bearer ${token}`,
-      }),
-    };
-  };
+  const obterToken = () => (sessao.atual() ? sessao.token : null);
 
   const dadosGraficoAtendimentos = dadosAtendimentos.map((item) => ({
     data: item.data
@@ -121,8 +106,8 @@ export default function Barbeiro() {
     try {
       if (isFirstLoad) setCarregando(true);
 
-      const response = await fetch(`${API_URL}/barbeiros/barbeiro/dashboard`, {
-        headers: getHeaders(),
+      const response = await sessao.fetch(`${API_URL}/barbeiros/barbeiro/dashboard`, {
+        headers: { "Content-Type": "application/json" },
       });
 
       const resultado = await response.json();
@@ -135,6 +120,7 @@ export default function Barbeiro() {
       setData(agendamentos);
       setDatasDisponiveis(gerarDatasDisponiveis(agendamentos));
     } catch (error) {
+      if (error instanceof SessaoObsoletaError) return;
       console.error("Erro ao buscar atendimentos:", error);
       setErro(error.message);
     } finally {
@@ -147,10 +133,10 @@ export default function Barbeiro() {
   // ==============================
   const buscarRelatorio = async () => {
     try {
-      const response = await fetch(
+      const response = await sessao.fetch(
         `${API_URL}/agendamentos/admin/dashboard/relatorio-atendimentos`,
         {
-          headers: getHeaders(),
+          headers: { "Content-Type": "application/json" },
         },
       );
 
@@ -164,6 +150,7 @@ export default function Barbeiro() {
       setFaturamentoHoje(resultado?.faturamentoHoje || 0);
       setDadosAtendimentos(resultado?.relatorio || []);
     } catch (error) {
+      if (error instanceof SessaoObsoletaError) return;
       console.error("Erro ao buscar relatório:", error);
     }
   };
@@ -200,6 +187,7 @@ export default function Barbeiro() {
     const conexao = criarConexaoReconectavel({
       url: destino.url,
       obterToken,
+      pertenceASessao: sessao.conferir,
       aoReceber: async (mensagem) => {
         switch (mensagem.tipo) {
           case "novo_agendamento": 
@@ -250,9 +238,9 @@ export default function Barbeiro() {
   // ==============================
   const handleChamar = async () => {
     try {
-      const response = await fetch(`${API_URL}/barbeiros/barbeiro/chamar`, {
+      const response = await sessao.fetch(`${API_URL}/barbeiros/barbeiro/chamar`, {
         method: "POST",
-        headers: getHeaders(),
+        headers: { "Content-Type": "application/json" },
       });
 
       const resultado = await response.json();
@@ -265,6 +253,7 @@ export default function Barbeiro() {
 
       await buscarAtendimentos();
     } catch (error) {
+      if (error instanceof SessaoObsoletaError) return;
       console.error("Falha de comunicação com o backend:", error);
     }
   };
@@ -276,11 +265,11 @@ export default function Barbeiro() {
       setConfirmandoPresenca(true);
       setErroPresenca(null);
 
-      const response = await fetch(
+      const response = await sessao.fetch(
         `${API_URL}/barbeiros/barbeiro/confirmar-presenca`,
         {
           method: "POST",
-          headers: getHeaders(),
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             agendamento_id: cliente._id,
           }),
@@ -300,6 +289,7 @@ export default function Barbeiro() {
 
       await buscarAtendimentos();
     } catch (error) {
+      if (error instanceof SessaoObsoletaError) return;
       setErroPresenca("Falha de comunicação com o servidor.");
       console.error("Erro ao confirmar presença:", error);
     } finally {
@@ -312,9 +302,9 @@ export default function Barbeiro() {
   // ==============================
   const handleFinalizar = async (cliente) => {
     try {
-      const response = await fetch(`${API_URL}/barbeiros/barbeiro/finalizar`, {
+      const response = await sessao.fetch(`${API_URL}/barbeiros/barbeiro/finalizar`, {
         method: "POST",
-        headers: getHeaders(),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           agendamento_id: cliente._id,
         }),
@@ -328,6 +318,7 @@ export default function Barbeiro() {
 
       await Promise.all([buscarAtendimentos(), buscarRelatorio()]);
     } catch (error) {
+      if (error instanceof SessaoObsoletaError) return;
       console.error("Erro ao finalizar atendimento:", error);
     }
   };
@@ -357,4 +348,8 @@ export default function Barbeiro() {
       erro={erro}
     />
   );
+}
+
+export default function BarbeiroPage() {
+  return <Barbeiro sessao={useSessao()} />;
 }

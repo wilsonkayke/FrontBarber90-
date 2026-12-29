@@ -657,7 +657,7 @@ def test_rota_executa_verificacao_e_resolucao_fora_do_event_loop_e_preserva_resp
     assert reg["tokens"] == [("tok.sintetico", CLIENT_ID)]
     conta = users.docs[0]
     assert set(resposta) == {"access_token", "token_type", "user"} and resposta["token_type"] == "bearer"
-    assert resposta["user"] == {"id": str(conta["_id"]), "email": EMAIL, "role": "cliente"}
+    assert resposta["user"] == {"id": str(conta["_id"]), "email": EMAIL, "role": "cliente", "usuario": conta["usuario"]}
     assert json.loads(resposta["access_token"][4:]) == {"id": str(conta["_id"]), "email": EMAIL, "role": "cliente"}
 
 

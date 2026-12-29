@@ -30,6 +30,8 @@ export default function LoginForms({
   cadastrando,
   recuperarSenha,
   recuperando,
+  recuperacaoBloqueada,
+  pedidoPendente = false,
 }) {
   return (
     <main className="relative flex flex-col min-h-dvh bg-slate-950 text-white overflow-hidden">
@@ -95,6 +97,15 @@ export default function LoginForms({
             {msgSucesso}
           </div>
         )}
+        {/* Pedido iniciado em outra etapa */}
+        {pedidoPendente && (
+          <div
+            role="status"
+            className="w-full bg-slate-800/70 text-slate-300 border border-slate-700 rounded-xl p-3 mb-4 text-sm text-center"
+          >
+            Existe uma solicitação em andamento. Aguarde a conclusão para continuar.
+          </div>
+        )}
         {/* Opções de autenticação */}
         <div className="w-full max-w-[400px]">
           {/* Tela inicial */}
@@ -116,10 +127,10 @@ export default function LoginForms({
 
               <div
                 id="googleContainer"
-                inert={entrando}
-                aria-busy={entrando}
+                inert={entrando || pedidoPendente}
+                aria-busy={entrando || pedidoPendente}
                 className={`flex justify-center w-full min-w-0 ${
-                  entrando ? "pointer-events-none opacity-50" : ""
+                  entrando || pedidoPendente ? "pointer-events-none opacity-50" : ""
                 }`}
               >
                 <div
@@ -339,6 +350,7 @@ export default function LoginForms({
               setEmail={setEmail}
               recuperarSenha={recuperarSenha}
               recuperando={recuperando}
+              bloqueado={recuperacaoBloqueada}
               onVoltar={() => setEtapa("login")}
             />
           )}

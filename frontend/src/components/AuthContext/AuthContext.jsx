@@ -7,67 +7,26 @@ import {
   useState,
 } from "react";
 
-import {
-  EVENTO_AUTH,
-  obterUsuarioSessao,
-} from "../../utils/authStorage";
+import { SESSAO_INICIAL, observarSessao } from "../../lib/sessao";
 
 const AuthContext = createContext(null);
 
 export default function AuthProvider({ children }) {
-  const [usuario, setUsuario] = useState(null);
+  const [{ sessao, sessaoDaTela }, setAuth] = useState({ sessao: SESSAO_INICIAL, sessaoDaTela: null });
 
-  useEffect(() => {
-    // Sincronizar o estado com o armazenamento
-    const sincronizarUsuario = () => {
-      setUsuario(obterUsuarioSessao());
-    };
-
-    // Alterações realizadas em outras abas
-    const sincronizarStorage = (event) => {
-      if (
-        event.storageArea === window.localStorage &&
-        (
-          event.key === "token" ||
-          event.key === "user" ||
-          event.key === null
-        )
-      ) {
-        sincronizarUsuario();
-      }
-    };
-
-    // Carregar a sessão inicial
-    sincronizarUsuario();
-
-    // Alterações na mesma aba
-    window.addEventListener(
-      EVENTO_AUTH,
-      sincronizarUsuario
-    );
-
-    // Alterações em outras abas
-    window.addEventListener(
-      "storage",
-      sincronizarStorage
-    );
-
-    // Remover listeners ao desmontar
-    return () => {
-      window.removeEventListener(
-        EVENTO_AUTH,
-        sincronizarUsuario
-      );
-
-      window.removeEventListener(
-        "storage",
-        sincronizarStorage
-      );
-    };
-  }, []);
+  useEffect(
+    () =>
+      observarSessao({
+        janela: window,
+        documento: document,
+        // Um só estado: a guarda nunca combina a interface de uma geração com a sessão de outra.
+        aoMudar: (sessao, sessaoDaTela) => setAuth({ sessao, sessaoDaTela }),
+      }),
+    [],
+  );
 
   return (
-    <AuthContext.Provider value={{ usuario, setUsuario }}>
+    <AuthContext.Provider value={{ sessao, sessaoDaTela, usuario: sessao.usuario }}>
       {children}
     </AuthContext.Provider>
   );

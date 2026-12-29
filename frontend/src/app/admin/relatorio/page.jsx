@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react";
 import AdminLayout from "../../../components/admin/AdminLayout";
 import Relatorio from "../../../components/admin/Relatorio";
+import { SessaoObsoletaError } from "../../../lib/sessao";
+import { useSessao } from "../../../components/AuthContext/GuardaSessao";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -15,6 +17,8 @@ const servicos = [
 ];
 
 export default function RelatorioPage() {
+  const sessao = useSessao();
+
   const [dadosRelatorio, setDadosRelatorio] = useState(null);
 
   const [filtroStatus, setFiltroStatus] = useState("todos");
@@ -28,8 +32,6 @@ export default function RelatorioPage() {
 
   useEffect(() => {
     let ativo = true;
-
-    const token = localStorage.getItem("token");
 
     async function carregarRelatorio() {
       try {
@@ -50,16 +52,18 @@ export default function RelatorioPage() {
           params.toString() ? `?${params.toString()}` : ""
         }`;
 
-        const response = await fetch(url, {
+        const response = await sessao.fetch(url, {
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
           },
           cache: "no-store",
         });
 
         if (!response.ok) {
-          const erroApi = await response.json().catch(() => null);
+          const erroApi = await response.json().catch((erro) => {
+            if (erro instanceof SessaoObsoletaError) throw erro;
+            return null;
+          });
 
           throw new Error(
             erroApi?.detail ||
@@ -73,6 +77,7 @@ export default function RelatorioPage() {
           setDadosRelatorio(data);
         }
       } catch (error) {
+        if (error instanceof SessaoObsoletaError) return;
         console.error("Erro ao carregar histórico:", error);
 
         if (ativo) {
@@ -102,7 +107,7 @@ export default function RelatorioPage() {
     return () => {
       ativo = false;
     };
-  }, [dataInicio, dataFim]);
+  }, [sessao, dataInicio, dataFim]);
 
   const dadosRelatorioFiltrados = (dadosRelatorio?.relatorio || []).filter(
     (item) => {

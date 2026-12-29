@@ -6,11 +6,16 @@ import StatCard from "../../components/admin/StatCard";
 import BarberTable from "../../components/admin/barberTable"; 
 import { construirUrlWebSocket } from "../../lib/wsUrl";
 import { criarConexaoReconectavel } from "../../lib/wsReconectavel";
+import { SessaoObsoletaError, decidirGuarda } from "../../lib/sessao";
+import { useSessao } from "../../components/AuthContext/GuardaSessao";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 export default function AdminDashboard() {
   const router = useRouter();
+
+  // PC-02: pedidos e WebSocket presos à sessão que abriu a tela.
+  const sessao = useSessao();
 
   const [dashboard, setDashboard] = useState(null);
   const [autorizado, setAutorizado] = useState(false);
@@ -119,33 +124,22 @@ export default function AdminDashboard() {
     },
   ];
 
-  // 🔐 Helper de autenticação
-  const getAuthHeaders = () => {
-    const token = localStorage.getItem("token");
-    return {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    };
-  };  
-
   // 🔐 Verifica se é admin
   useEffect(() => {
-    const role = localStorage.getItem("role");
-
-    if (role !== "admin") {
-      router.replace("/agenda");
+    if (sessao.perfil !== "admin") {
+      router.replace(decidirGuarda("admin", sessao).destino);
       return;
     }
 
     setAutorizado(true);
-  }, []);
+  }, [router, sessao]);
 
   // 🔌 WebSocket do administrador
 useEffect(() => {
   if (!autorizado) return;
 
   // Token relido a cada tentativa e no envio (logout/troca de sessão).
-  const obterToken = () => localStorage.getItem("token");
+  const obterToken = () => (sessao.atual() ? sessao.token : null);
 
   if (!obterToken()) {
     console.error("Token não encontrado.");
@@ -167,6 +161,7 @@ useEffect(() => {
   const conexao = criarConexaoReconectavel({
     url: destino.url,
     obterToken,
+    pertenceASessao: sessao.conferir,
     aoReceber: async (mensagem) => {
     switch (mensagem.tipo) {
       case "prazo_expirado": 
@@ -212,10 +207,10 @@ useEffect(() => {
   // 📊 Carregar dados atualizados do dashboard
   const carregarDashboard = async () => {
     try {
-      const response = await fetch(
+      const response = await sessao.fetch(
         `${API_URL}/agendamentos/admin/dashboard`,
         {
-          headers: getAuthHeaders(),
+          headers: { "Content-Type": "application/json" },
         }
       );
 
@@ -231,6 +226,7 @@ useEffect(() => {
       setDashboard(data);
       
     } catch (error) {
+      if (error instanceof SessaoObsoletaError) return;
       console.error("Erro ao carregar dashboard:", error);
     }
   };
@@ -245,10 +241,10 @@ useEffect(() => {
 
   const buscarRelatorio = async () => {
   try {
-    const response = await fetch(
+    const response = await sessao.fetch(
       `${API_URL}/agendamentos/admin/dashboard/relatorio-atendimentos`,
       {
-        headers: getAuthHeaders(),
+        headers: { "Content-Type": "application/json" },
       }
     );
 
@@ -261,6 +257,7 @@ useEffect(() => {
     setDadosFaturamento(dados);
 
   } catch (error) {
+    if (error instanceof SessaoObsoletaError) return;
     console.error("Erro ao buscar faturamento:", error);
   }
 };

@@ -6,6 +6,8 @@ import { useAgenda } from "../../components/Agenda/AgendaLayout";
 
 import AgendaForm from "../../components/Agenda/AgendaForms";
 import AgendaRelatorio from "../../components/Agenda/AgendaRelatorio";
+import { SessaoObsoletaError } from "../../lib/sessao";
+import { useSessao } from "../../components/AuthContext/GuardaSessao";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -130,6 +132,12 @@ function AgendaContent({
 export default function AgendaPage() {
   const router = useRouter();
 
+  // PC-02: pedidos e navegação presos à sessão que abriu a tela.
+  const sessao = useSessao();
+  const idaParaFilaRef = useRef(null);
+
+  useEffect(() => () => clearTimeout(idaParaFilaRef.current), []);
+
   // ESTADOS DO AGENDAMENTO
   const [data, setData] = useState("");
   const [horarioSelecionado, setHorarioSelecionado] = useState("");
@@ -149,27 +157,12 @@ export default function AgendaPage() {
   // Trava síncrona contra submissões simultâneas (A-04)
   const envioEmAndamentoRef = useRef(false);
 
-  const [nomeUser, setNomeUser] = useState("");
+  const nomeUser = sessao.usuario?.usuario || "";
 
   const [notificacaoPendente, setNotificacaoPendente] = useState(null);
   const [visualizandoNotificacao, setVisualizandoNotificacao] = useState(false);
   const [erroNotificacao, setErroNotificacao] = useState("");
   const notificacaoVersaoRef = useRef(0);
-
-  // CARREGAR NOME DO USUÁRIO
-  useEffect(() => {
-    const dadosSalvo = localStorage.getItem("user");
-
-    if (dadosSalvo) {
-      try {
-        const usuarioObjeto = JSON.parse(dadosSalvo);
-
-        setNomeUser(usuarioObjeto.usuario || "");
-      } catch (erro) {
-        console.error("Erro ao analisar os dados do usuário:", erro);
-      }
-    }
-  }, []);
 
   function alternarMenu() {
     setMenuAberto((anterior) => !anterior);
@@ -189,17 +182,10 @@ export default function AgendaPage() {
 
     async function buscarNotificacaoPendente() {
       try {
-        const token = localStorage.getItem("token");
-
-        if (!token) return;
-
-        const resposta = await fetch(
+        const resposta = await sessao.fetch(
           `${API_URL}/agendamentos/notificacao-pendente`,
           {
             method: "GET",
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
             cache: "no-store",
           },
         );
@@ -214,6 +200,7 @@ export default function AgendaPage() {
           setNotificacaoPendente(dados.notificacao ?? null);  
         }
       } catch (erro) {
+        if (erro instanceof SessaoObsoletaError) return;
         if (ativo && versaoConsulta === notificacaoVersaoRef.current) {
           console.error("Erro ao consultar notificação pendente:", erro);
         }
@@ -225,7 +212,7 @@ export default function AgendaPage() {
     return () => {
       ativo = false;
     };
-  }, []);
+  }, [sessao]);
 
   // ============================================
   // VERIFICAR AGENDAMENTO ATIVO DO CLIENTE
@@ -235,17 +222,10 @@ export default function AgendaPage() {
 
     const verificarAgendamentoAtivo = async () => {
       try {
-        const token = localStorage.getItem("token");
-
-        if (!token) return;
-
-        const resposta = await fetch(
+        const resposta = await sessao.fetch(
           `${API_URL}/agendamentos/meu-agendamento`,
           {
             method: "GET",
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
             cache: "no-store",
           },
         );
@@ -266,6 +246,7 @@ export default function AgendaPage() {
           router.replace("/fila");
         }
       } catch (erro) {
+        if (erro instanceof SessaoObsoletaError) return;
         console.error("Erro ao verificar agendamento ativo:", erro);
       }
     };
@@ -275,7 +256,7 @@ export default function AgendaPage() {
     return () => {
       ativo = false;
     };
-  }, [router]);
+  }, [router, sessao]);
 
   // ============================================
   // CONSULTAR HORÁRIOS OCUPADOS POR BARBEIRO
@@ -361,13 +342,7 @@ export default function AgendaPage() {
 
     async function buscarBarbeiros() {
       try {
-        const token = localStorage.getItem("token");
-
-        const resposta = await fetch(`${API_URL}/barbeiros/`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
+        const resposta = await sessao.fetch(`${API_URL}/barbeiros/`);
 
         if (!resposta.ok) {
           throw new Error("Não foi possível carregar os barbeiros.");
@@ -379,6 +354,7 @@ export default function AgendaPage() {
           setBarbeiros(Array.isArray(dados) ? dados : []);
         }
       } catch (erro) {
+        if (erro instanceof SessaoObsoletaError) return;
         console.error("Erro ao buscar barbeiros:", erro);
 
         if (ativo) {
@@ -396,7 +372,7 @@ export default function AgendaPage() {
     return () => {
       ativo = false;
     };
-  }, []);
+  }, [sessao]);
 
   // ============================================
   // CONFIRMAR VISUALIZAÇÃO DA NOTIFICAÇÃO
@@ -416,34 +392,17 @@ export default function AgendaPage() {
     setErroNotificacao("");
 
     try {
-      const token = localStorage.getItem("token");
-
-      if (!token) {
-        setErroNotificacao(
-          "Sua sessão não está disponível. Faça login novamente.",
-        );
-        return;
-      }
-
       setVisualizandoNotificacao(true);
 
-      const resposta = await fetch(
+      const resposta = await sessao.fetch(
         `${API_URL}/agendamentos/notificacoes/${notificacaoPendente.id}/visualizar`,
         {
           method: "PATCH",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
         },
       );
 
       // Descarta respostas de operações antigas
       if (!operacaoValida()) return;
-
-      if (resposta.status === 401) {
-        setErroNotificacao("Sua sessão expirou. Faça login novamente.");
-        return;
-      }
 
       if (resposta.status === 403) {
         setErroNotificacao(
@@ -453,13 +412,10 @@ export default function AgendaPage() {
       }
 
       if (resposta.status === 404) {
-        const consulta = await fetch(
+        const consulta = await sessao.fetch(
           `${API_URL}/agendamentos/notificacao-pendente`,
           {
             method: "GET",
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
             cache: "no-store",
           },
         );
@@ -500,6 +456,7 @@ export default function AgendaPage() {
       setErroNotificacao("");
       setVisualizandoNotificacao(false);
     } catch (erro) {
+      if (erro instanceof SessaoObsoletaError) return;
       // Ignora erros de operações invalidadas
       if (!operacaoValida()) return;
 
@@ -548,8 +505,6 @@ export default function AgendaPage() {
     setEnviando(true);
 
     try {
-      const token = localStorage.getItem("token");
-
       const [ano, mes, dia] = data.split("-");
       const [horaSel, minutoSel] = horarioSelecionado.split(":");
 
@@ -561,11 +516,10 @@ export default function AgendaPage() {
         Number(minutoSel),
       );
 
-      const resposta = await fetch(`${API_URL}/agendamentos/`, {
+      const resposta = await sessao.fetch(`${API_URL}/agendamentos/`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           horario: dataLocal.toISOString(),
@@ -604,10 +558,11 @@ export default function AgendaPage() {
 
       // Redireciona para a fila
 
-      setTimeout(() => {
-        router.push("/fila");
+      idaParaFilaRef.current = setTimeout(() => {
+        if (sessao.conferir()) router.push("/fila");
       }, 2000);
     } catch (erro) {
+      if (erro instanceof SessaoObsoletaError) return;
       console.error("Erro ao realizar agendamento:", erro);
 
       setMsgErro("Erro ao conectar com o servidor");

@@ -1,24 +1,17 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { limparSessao } from "../../utils/authStorage";
+import ErroAoSair from "../AuthContext/ErroAoSair";
+import { useSessao } from "../AuthContext/GuardaSessao";
 
 export function Topbarbarber() {
   const [userName, setUserName] = useState(null);
   const [isOpen, setIsOpen] = useState(false);
-  const router = useRouter();
+  const sessao = useSessao();
+  const [falhaAoSair, setFalhaAoSair] = useState(false);
 
-  const sair = () => {
-    document.cookie = "token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
-
-    // 2. Opcional: Se ainda usar o localStorage para outras coisas, limpe-o também
-    limparSessao();
-
-    // 3. Força um redirecionamento limpo
-    router.refresh(); // Limpa caches locais do Next.js
-    router.push("/login");
-  };
+  // Sem sessão, a guarda encaminha
+  const sair = () => setFalhaAoSair(sessao.encerrar() === "falha");
 
   useEffect(() => {
     const storedName = localStorage.getItem("usuario");
@@ -30,6 +23,7 @@ export function Topbarbarber() {
 
   return (
     <header className="fixed top-2 left-2 right-2 md:left-25 md:right-25 z-50 flex items-center gap-4">
+      <ErroAoSair visivel={falhaAoSair} />
       <div className="relative flex w-full items-center justify-between rounded-3xl px-6 py-4">
         {/* Fundo */}
         <div

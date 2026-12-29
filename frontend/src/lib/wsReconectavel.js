@@ -31,6 +31,7 @@ function exigirFuncao(valor, nome) {
 export function criarConexaoReconectavel({
   url,
   obterToken,
+  pertenceASessao = null,
   aoReceber,
   aoReconectar = () => {},
   WebSocketImpl,
@@ -43,6 +44,7 @@ export function criarConexaoReconectavel({
     throw new TypeError("criarConexaoReconectavel: url inválida.");
   }
   exigirFuncao(obterToken, "obterToken");
+  if (pertenceASessao !== null) exigirFuncao(pertenceASessao, "pertenceASessao");
   exigirFuncao(aoReceber, "aoReceber");
   exigirFuncao(aoReconectar, "aoReconectar");
   exigirFuncao(WebSocketImpl, "WebSocketImpl");
@@ -65,8 +67,10 @@ export function criarConexaoReconectavel({
     }
   };
 
+  // Com pertenceASessao, uma conexão de outra sessão equivale a sessão ausente (PC-02).
   const lerToken = () => {
     try {
+      if (pertenceASessao !== null && !pertenceASessao()) return null;
       const token = obterToken();
       return typeof token === "string" && token ? token : null;
     } catch {
@@ -188,6 +192,10 @@ export function criarConexaoReconectavel({
 
     s.onmessage = (evento) => {
       if (!ativo || s !== socket) return;
+      if (pertenceASessao !== null && !lerToken()) {
+        encerrar("Tempo real encerrado: sessão substituída.");
+        return;
+      }
       let mensagem;
       try {
         mensagem = JSON.parse(evento.data);
@@ -215,6 +223,10 @@ export function criarConexaoReconectavel({
       if (!ativo) return;
       if (evento && evento.code === CODIGO_POLITICA) {
         encerrar("Tempo real encerrado: autenticação rejeitada.");
+        return;
+      }
+      if (pertenceASessao !== null && !lerToken()) {
+        encerrar("Tempo real encerrado: sessão substituída.");
         return;
       }
       agendarReconexao();

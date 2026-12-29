@@ -2,43 +2,32 @@
 
 import { useEffect, useState } from "react";
 import AgendaRelatorio from "../../../components/Agenda/AgendaRelatorio";
+import { SessaoObsoletaError } from "../../../lib/sessao";
+import { useSessao } from "../../../components/AuthContext/GuardaSessao";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 export default function RelatorioPage() {
+  const sessao = useSessao();
   const [dadosRelatorio, setDadosRelatorio] = useState(null);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState("");
-  const [nomeUsuario, setNomeUsuario] = useState("");
+  const nomeUsuario = sessao.usuario?.usuario || "";
 
   useEffect(() => {
     let ativo = true;
-
-   const dadosPrestes = localStorage.getItem('user');
-
-    // 2. Verifica se a chave realmente existe para evitar erros
-    if (dadosPrestes) {
-      // 3. Converte a string de volta para um objeto JavaScript
-      const usuarioObjeto = JSON.parse(dadosPrestes);
-      
-      // 4. Pega a propriedade "usuario" (que contém "Mathues") e joga no estado
-      setNomeUsuario(usuarioObjeto.usuario); 
-    }
 
     async function carregarRelatorio() {
       try {
         setLoading(true);
         setErro("");
 
-        const token = localStorage.getItem("token");
-
-        const response = await fetch(
+        const response = await sessao.fetch(
           `${API_URL}/clientes/meu-historico`,
           {
             headers: {
               "Content-Type": "application/json",
-              Authorization: `Bearer ${token}`,
             },
             cache: "no-store",
           }
@@ -54,6 +43,7 @@ export default function RelatorioPage() {
           setDadosRelatorio(data);
         }
       } catch (error) {
+        if (error instanceof SessaoObsoletaError) return;
         console.error("Erro ao carregar relatório:", error);
 
         if (ativo) {
@@ -71,7 +61,7 @@ export default function RelatorioPage() {
     return () => {
       ativo = false;
     };
-  }, []);
+  }, [sessao]);
 
   if (loading) {
     return (

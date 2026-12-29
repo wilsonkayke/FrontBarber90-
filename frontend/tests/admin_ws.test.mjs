@@ -80,14 +80,14 @@ test("A-06-adm: reutiliza o modulo de reconexao com dependencias reais do navega
 });
 
 test("token relido do armazenamento a cada uso, nunca na URL nem em registros", () => {
-  assert.match(BLOCO, /const obterToken = \(\) => localStorage\.getItem\("token"\);/);
+  assert.match(BLOCO, /const obterToken = \(\) => \(sessao\.atual\(\) \? sessao\.token : null\);/);
   assert.match(BLOCO, /\r?\n\s*obterToken,\r?\n/);
   assert.equal(/const token\b|token: token/.test(BLOCO), false, "sem token capturado na montagem");
   assert.equal(/console\.(log|error|warn)\([^)]*token[^)]*\)/i.test(BLOCO.replace('"Token não encontrado."', "")), false);
 });
 
 test("autorizacao administrativa preservada", () => {
-  assert.match(PAGINA, /const role = localStorage\.getItem\("role"\);\s*if \(role !== "admin"\) \{\s*router\.replace\("\/agenda"\);\s*return;\s*\}\s*setAutorizado\(true\);/);
+  assert.match(PAGINA, /if \(sessao\.perfil !== "admin"\) \{\s*router\.replace\(decidirGuarda\("admin", sessao\)\.destino\);\s*return;\s*\}\s*setAutorizado\(true\);/);
   assert.ok(BLOCO.indexOf("if (!autorizado) return;") < BLOCO.indexOf("criarConexaoReconectavel({"));
 });
 

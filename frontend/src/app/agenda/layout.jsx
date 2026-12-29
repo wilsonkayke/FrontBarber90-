@@ -1,37 +1,32 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 import AgendaLayout from "../../components/Agenda/AgendaLayout";
 import AgendaTopbar from "../../components/Agenda/AgendaTopbar";
-import { limparSessao } from "../../utils/authStorage";
+import ErroAoSair from "../../components/AuthContext/ErroAoSair";
+import GuardaSessao, { useSessao } from "../../components/AuthContext/GuardaSessao";
 
 export default function Layout({ children }) {
-  const router = useRouter();
-  const [nomeUser, setNomeUser] = useState("");
+  return (
+    <GuardaSessao area="agenda">
+      <AgendaInterface>{children}</AgendaInterface>
+    </GuardaSessao>
+  );
+}
 
-  useEffect(() => {
-    const dadosSalvo = localStorage.getItem("user");
+function AgendaInterface({ children }) {
+  const sessao = useSessao();
+  const [falhaAoSair, setFalhaAoSair] = useState(false);
+  const nomeUser = sessao.usuario?.usuario || "";
 
-    if (dadosSalvo) {
-      try {
-        const usuarioObjeto = JSON.parse(dadosSalvo);
-        setNomeUser(usuarioObjeto.usuario || "");
-      } catch (e) {
-        console.error("Erro ao analisar o JSON do usuário:", e);
-      }
-    }
-  }, []);
-
-  const sair = () => {
-    limparSessao();
-    router.push("/");
-  };
+  // Sem sessão, a guarda encaminha
+  const sair = () => setFalhaAoSair(sessao.encerrar() === "falha");
 
   return (
     <AgendaLayout nomeUser={nomeUser} exit={sair}>
       <AgendaTopbar nomeUser={nomeUser} />
+      <ErroAoSair visivel={falhaAoSair} />
 
       {children}
     </AgendaLayout>

@@ -4,11 +4,21 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import LoginForms from "../../components/Login/LoginForms";
 import {
-  limparSessao,
   salvarUltimoMetodo,
   obterUltimoMetodo,
-  notificarAlteracaoAuth,
+  obterAvisoSessao,
 } from "../../utils/authStorage";
+import { SessaoObsoletaError, abrirSessao } from "../../lib/sessao";
+import { LOGIN_NAO_CONCLUIDO, marcarSessao, mudancaDesde } from "../../lib/tentativaLogin";
+import { novaVisita } from "../../lib/visitaGoogle";
+import { concluirCadastro, etapaDaUrl, registrarEtapa } from "../../lib/etapasLogin";
+import {
+  ATRASO_MAXIMO_MS,
+  FALHA_TEMPORARIA,
+  lerRetryAfter,
+  mensagemDeFalha,
+  mensagemDeLimite,
+} from "../../lib/recuperacaoSenha";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -37,27 +47,91 @@ export default function LoginPage() {
 
   // Estado de recuperação de senha
   const [recuperando, setRecuperando] = useState(false);
+  // PC-03: aviso enquanto dura o Retry-After. Só orienta esta tela; quem limita é o backend.
+  const [avisoBloqueio, setAvisoBloqueio] = useState("");
+  const fimDoBloqueio = useRef(null);
+  const timerDoBloqueio = useRef(null);
+  const montada = useRef(false);
+  const etapaAtual = useRef(null);
+  // Quantas vezes o Voltar ou o Avançar do navegador trocou a etapa
+  const passagensPeloHistorico = useRef(0);
 
   // Controle de requisições
   const cadastroEmAndamento = useRef(false);
   const recuperacaoEmAndamento = useRef(false);
   const loginEmAndamento = useRef(false);
 
+  // RC-23: pedido que segue pendente fora da etapa em que começou. Nela, e na tela inicial durante um login, a
+  // própria tela já explica a espera.
+  const pedidoPendente =
+    (cadastrando && etapa !== "cadastro") ||
+    (recuperando && etapa !== "recuperar") ||
+    (entrando && etapa !== "login" && etapa !== "inicio");
+
   // Controle do Google
   const googleInicializado = useRef(false);
   const ultimaLarguraGoogle = useRef(0);
+  const stateGoogle = useRef(null);
+  const cliqueGoogle = useRef(null);
+
+  // Exibição atual da etapa e sessão gravada quando ela começou
+  const visitaAtual = useRef(null);
+  const marcaDaVisita = useRef(null);
+
+  // Quem decide é o prazo; o timer só atualiza a tela e pode atrasar com a aba suspensa.
+  // Reagenda apenas o tempo que falta e nunca envia nada. Devolve se ainda há bloqueio.
+  function sincronizarBloqueio() {
+    if (fimDoBloqueio.current === null) return false;
+
+    clearTimeout(timerDoBloqueio.current);
+    const restante = fimDoBloqueio.current - performance.now();
+
+    if (restante <= 0) {
+      fimDoBloqueio.current = null;
+      setAvisoBloqueio("");
+      return false;
+    }
+
+    // 1 ms de folga: a fração de performance.now() não pode virar um minuto a mais
+    setAvisoBloqueio(mensagemDeLimite(Math.max(1, Math.ceil((restante - 1) / 1000))));
+    timerDoBloqueio.current = setTimeout(
+      sincronizarBloqueio,
+      Math.min(Math.ceil(restante), ATRASO_MAXIMO_MS),
+    );
+
+    return true;
+  }
 
   useEffect(() => {
-    setUltimoMetodo(obterUltimoMetodo());
+    montada.current = true;
+
+    // Retomada da aba; visibilitychange chega à janela a partir do documento
+    window.addEventListener("focus", sincronizarBloqueio);
+    window.addEventListener("visibilitychange", sincronizarBloqueio);
+
+    return () => {
+      montada.current = false;
+      window.removeEventListener("focus", sincronizarBloqueio);
+      window.removeEventListener("visibilitychange", sincronizarBloqueio);
+      clearTimeout(timerDoBloqueio.current);
+    };
   }, []);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const etapaSolicitada = params.get("etapa");
+    etapaAtual.current = etapa;
+  }, [etapa]);
 
-    if (["cadastro", "login", "recuperar"].includes(etapaSolicitada)) {
-      setEtapa(etapaSolicitada);
-    }
+  useEffect(() => {
+    setUltimoMetodo(obterUltimoMetodo());
+    // MO-04: motivo do encerramento, quando a autenticação foi recusada
+    setMsgErro(obterAvisoSessao());
+  }, []);
+
+  useEffect(() => {
+    setEtapa(etapaDaUrl(window.location.search));
+
+    window.addEventListener("popstate", acompanharHistorico);
+    return () => window.removeEventListener("popstate", acompanharHistorico);
   }, []);
 
   // Tratamento das mensagens retornadas pelo backend
@@ -74,6 +148,35 @@ export default function LoginPage() {
     return typeof detail === "string" ? detail : mensagemPadrao;
   };
 
+  // Mostra uma etapa sem nada da anterior
+  function mostrarEtapa(novaEtapa) {
+    setMsgErro("");
+    setMsgSucesso("");
+    setSenha("");
+    setConfirmarSenha("");
+    setMostrarSenha(false);
+    setMostrarConfirmarSenha(false);
+
+    setEtapa(novaEtapa);
+
+    // O bloqueio continua ao trocar de etapa; na volta, o aviso mostra o tempo que falta
+    if (novaEtapa === "recuperar") sincronizarBloqueio();
+  }
+
+  // PC-06: Voltar e Avançar do navegador. Quando o aviso chega, a entrada já mudou e não há como recusar: a tela
+  // acompanha a URL. Um pedido pendente segue até a resposta, que não vale para a nova visita.
+  function acompanharHistorico() {
+    // A caminho de outra página: quem cuida é o Next
+    if (window.location.pathname !== "/login") return;
+
+    const novaEtapa = etapaDaUrl(window.location.search);
+    if (novaEtapa === etapaAtual.current) return;
+
+    etapaAtual.current = novaEtapa;
+    passagensPeloHistorico.current += 1;
+    mostrarEtapa(novaEtapa);
+  }
+
   // Alterar entre as interfaces
   const alterarEtapa = (novaEtapa) => {
     if (
@@ -84,29 +187,14 @@ export default function LoginPage() {
       return;
     }
 
-    setMsgErro("");
-    setMsgSucesso("");
-    setSenha("");
-    setConfirmarSenha("");
-    setMostrarSenha(false);
-    setMostrarConfirmarSenha(false);
+    mostrarEtapa(novaEtapa);
 
-    setEtapa(novaEtapa);
-
-    // Atualizar a URL sem recarregar a página
-    const url = new URL(window.location.href);
-
-    if (novaEtapa === "inicio") {
-      url.searchParams.delete("etapa");
-    } else {
-      url.searchParams.set("etapa", novaEtapa);
-    }
-
-    window.history.replaceState(null, "", url.toString());
+    // Atualizar a URL e o histórico sem recarregar a página
+    registrarEtapa(window, etapa, novaEtapa);
   };
 
   // Decide para qual tela mandar o cliente após logar
-  const gerenciarRedirecionamentoPosLogin = async (user) => {
+  const gerenciarRedirecionamentoPosLogin = async (user, sessao, { vigente, mudanca }) => {
     const role = user.role?.trim().toLowerCase();
 
     // 1. Administrador
@@ -123,28 +211,17 @@ export default function LoginPage() {
 
     // 3. Cliente
     try {
-      const token = localStorage.getItem("token");
-
-      if (!token) {
-        router.replace("/login");
-        return;
-      }
-
-      const response = await fetch(`${API_URL}/agendamentos/meu-agendamento`, {
+      // PC-02: consulta presa ao login que a originou
+      const response = await sessao.fetch(`${API_URL}/agendamentos/meu-agendamento`, {
         method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
         cache: "no-store",
       });
 
-      if (response.status === 401 || response.status === 403) {
-        limparSessao();
+      if (!vigente()) return;
 
+      if (response.status === 403) {
         setMsgSucesso("");
-        setMsgErro("Não foi possível validar sua sessão. Entre novamente.");
-
-        router.replace("/login");
+        setMsgErro("Você não possui permissão para realizar esta operação.");
         return;
       }
 
@@ -153,6 +230,8 @@ export default function LoginPage() {
       }
 
       const dados = await response.json();
+      if (!vigente()) return;
+
       const agendamento = dados.agendamento;
 
       if (
@@ -172,11 +251,36 @@ export default function LoginPage() {
       // Cliente não possui agendamento ativo
       router.replace("/agenda");
     } catch (error) {
+      if (!vigente()) return;
+
+      if (error instanceof SessaoObsoletaError) {
+        // Sessão recusada (mostra o aviso dela), encerrada ou trocada em outra aba (trocada: sem aviso)
+        setMsgSucesso("");
+        setMsgErro(obterAvisoSessao() || (mudanca() === "interrompida" ? LOGIN_NAO_CONCLUIDO : ""));
+        return;
+      }
+
       console.error("Erro ao verificar agendamento:", error);
 
       // Não presumir que o cliente está sem agendamento
       // quando o backend está indisponível.
       alert("Não foi possível verificar seu agendamento. Tente novamente.");
+    }
+  };
+
+  // Guarda a sessão existente quando a janela do Google foi pedida. O retorno só traz o state, igual para todas
+  // as janelas do mesmo botão, e não diz qual delas concluiu: a tentativa vale pela marca do primeiro clique, que
+  // um clique posterior nunca substitui. A do último só decide se cabe aviso.
+  const registrarCliqueGoogle = (state) => {
+    if (state !== stateGoogle.current) return;
+
+    const clique = cliqueGoogle.current;
+
+    if (clique?.state !== state) {
+      const marca = marcarSessao();
+      cliqueGoogle.current = { state, marca, ultima: marca };
+    } else {
+      clique.ultima = marcarSessao();
     }
   };
 
@@ -219,6 +323,10 @@ export default function LoginPage() {
       // Remover a renderização anterior
       googleButton.replaceChildren();
 
+      // Sem state seguro não há botão: o retorno dele não poderia ser aceito
+      const state = stateGoogle.current;
+      if (!state) return;
+
       // Renderizar com a largura atual
       window.google.accounts.id.renderButton(googleButton, {
         theme: "outline",
@@ -227,6 +335,8 @@ export default function LoginPage() {
         shape: "rectangular",
         text: "continue_with",
         logo_alignment: "center",
+        state,
+        click_listener: () => registrarCliqueGoogle(state),
       });
 
       ultimaLarguraGoogle.current = largura;
@@ -236,6 +346,32 @@ export default function LoginPage() {
       console.error("Erro ao renderizar botão do Google:", error);
     }
   };
+
+  // Troca o state e redesenha o botão: um retorno do botão anterior deixa de ser aceito
+  const renovarBotaoGoogle = () => {
+    stateGoogle.current = novaVisita();
+    ultimaLarguraGoogle.current = 0;
+    inicializarEBotarGoogle();
+  };
+
+  // RC-23: ao fim de um pedido de outra visita o botão volta com outro state. Uma janela aberta durante a espera
+  // não é aproveitada.
+  const reativarGoogle = (visita) => {
+    if (stateGoogle.current && visitaAtual.current !== visita) renovarBotaoGoogle();
+  };
+
+  // Identifica cada visita, mesmo que a etapa se repita. Declarado antes do efeito que desenha o botão.
+  useEffect(() => {
+    visitaAtual.current = {};
+    marcaDaVisita.current = marcarSessao();
+    stateGoogle.current = etapa === "inicio" ? novaVisita() : null;
+    ultimaLarguraGoogle.current = 0;
+
+    return () => {
+      visitaAtual.current = null;
+      stateGoogle.current = null;
+    };
+  }, [etapa]);
 
   // Inicialização e responsividade do Google
   useEffect(() => {
@@ -278,147 +414,178 @@ export default function LoginPage() {
     };
   }, [etapa]);
 
-  // CALLBACK GOOGLE
-  const handleGoogleLogin = async (response) => {
-    if (
-      loginEmAndamento.current ||
-      cadastroEmAndamento.current ||
-      recuperacaoEmAndamento.current
-    ) {
-      return;
+  const operacaoEmAndamento = () =>
+    loginEmAndamento.current ||
+    cadastroEmAndamento.current ||
+    recuperacaoEmAndamento.current;
+
+  // Antes de enviar: se a sessão já mudou, ou não pôde ser lida, avisa e recusa. Com outra sessão ativa só há
+  // aviso se a pessoa clicou de novo depois dela: a origem é ambígua e o botão pareceria quebrado.
+  const recusarPorMudanca = (marca, ultima = marca) => {
+    const houve = mudancaDesde(marca);
+    if (houve === "nenhuma") return false;
+
+    if (visitaAtual.current !== null && (houve !== "outra" || mudancaDesde(ultima) !== "outra")) {
+      setMsgErro(LOGIN_NAO_CONCLUIDO);
     }
+
+    return true;
+  };
+
+  // Controle comum aos dois logins. A tentativa pertence à visita e à sessão em que começou: fora delas não
+  // publica, não navega e não mostra nada.
+  const executarLogin = async ({ metodo, erroPadrao, enviar, origem }) => {
+    if (operacaoEmAndamento()) return;
 
     setMsgErro("");
     setMsgSucesso("");
 
-    const googleToken = response?.credential;
+    const visita = visitaAtual.current;
+    // No Google, a tentativa começou no clique; no login por senha, agora
+    let marca = origem?.marca ?? marcarSessao();
 
-    if (!googleToken) {
-      setMsgErro("Não foi possível autenticar com o Google.");
-      return;
-    }
+    const vigente = () => visita !== null && visitaAtual.current === visita;
+    const mudanca = () => mudancaDesde(marca);
+    // Com outra sessão já ativa, o erro desta tentativa não interessa mais. Se ela foi interrompida, é isso
+    // que se informa, seja qual for a resposta.
+    const mostrarErro = (mensagem) => {
+      if (!vigente()) return;
+
+      const houve = mudanca();
+      if (houve !== "outra") setMsgErro(houve === "interrompida" ? LOGIN_NAO_CONCLUIDO : mensagem);
+    };
+
+    if (recusarPorMudanca(marca, origem?.ultima)) return;
 
     loginEmAndamento.current = true;
     setEntrando(true);
 
     try {
-      const req = await fetch(`${API_URL}/auth/google`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          token: googleToken,
-        }),
-      });
+      const response = await enviar();
+      const data = await response.json();
 
-      const data = await req.json();
+      if (!vigente()) return;
 
-      if (!req.ok) {
-        setMsgErro(
-          tratarMensagemErro(data.detail, "Erro ao entrar com o Google."),
-        );
-
+      if (!response.ok) {
+        mostrarErro(tratarMensagemErro(data.detail, erroPadrao));
         return;
       }
 
       if (!data.access_token || !data.user?.role) {
-        setMsgErro("Resposta de autenticação inválida.");
+        mostrarErro("Resposta de autenticação inválida.");
         return;
       }
 
-      limparSessao();
+      if (mudanca() !== "nenhuma") {
+        mostrarErro(LOGIN_NAO_CONCLUIDO);
+        return;
+      }
 
-      localStorage.setItem("token", data.access_token);
-      localStorage.setItem("user", JSON.stringify(data.user));
-      localStorage.setItem("role", data.user.role);
+      const sessao = abrirSessao(data.access_token, data.user);
+      marca = { situacao: "ativa", geracao: sessao.geracao };
 
-      salvarUltimoMetodo("google");
-      setUltimoMetodo("google");
-
-      notificarAlteracaoAuth();
+      salvarUltimoMetodo(metodo);
+      setUltimoMetodo(metodo);
 
       setSenha("");
       setMostrarSenha(false);
 
       setMsgSucesso("Login realizado com sucesso!");
 
-      await gerenciarRedirecionamentoPosLogin(data.user);
+      await gerenciarRedirecionamentoPosLogin(data.user, sessao, { vigente, mudanca });
     } catch {
-      setMsgErro("Erro ao conectar com o servidor.");
+      mostrarErro("Erro ao conectar com o servidor.");
     } finally {
       loginEmAndamento.current = false;
-      setEntrando(false);
+      if (montada.current) setEntrando(false);
+      reativarGoogle(visita);
     }
+  };
+
+  // Retorno sem origem comprovada. O aviso só cabe se não atrapalhar nada em curso.
+  const avisarSemOrigem = () => {
+    if (
+      montada.current &&
+      etapaAtual.current === "inicio" &&
+      !operacaoEmAndamento() &&
+      mudancaDesde(marcaDaVisita.current) !== "outra"
+    ) {
+      setMsgErro("Não foi possível autenticar com o Google.");
+    }
+  };
+
+  // CALLBACK GOOGLE
+  const handleGoogleLogin = async (response) => {
+    const state = response?.state;
+
+    // Sem state não há como saber de que botão veio
+    if (state === undefined || state === null || state === "") {
+      avisarSemOrigem();
+      return;
+    }
+
+    // De outra visita ou já usado
+    if (state !== stateGoogle.current) return;
+
+    // Uso único: gasto antes de qualquer espera. A tentativa abaixo não depende mais dele.
+    const origem = cliqueGoogle.current;
+    renovarBotaoGoogle();
+
+    if (operacaoEmAndamento()) return;
+
+    // Sem clique registrado não se sabe qual sessão havia quando a janela foi aberta
+    if (origem?.state !== state) {
+      avisarSemOrigem();
+      return;
+    }
+
+    const googleToken = response.credential;
+
+    if (!googleToken) {
+      setMsgSucesso("");
+      setMsgErro("");
+
+      if (!recusarPorMudanca(origem.marca, origem.ultima)) {
+        setMsgErro("Não foi possível autenticar com o Google.");
+      }
+
+      return;
+    }
+
+    await executarLogin({
+      metodo: "google",
+      origem,
+      erroPadrao: "Erro ao entrar com o Google.",
+      enviar: () =>
+        fetch(`${API_URL}/auth/google`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            token: googleToken,
+          }),
+        }),
+    });
   };
 
   // LOGIN NORMAL
-  const entrar = async () => {
-    if (
-      loginEmAndamento.current ||
-      cadastroEmAndamento.current ||
-      recuperacaoEmAndamento.current
-    ) {
-      return;
-    }
-
-    setMsgErro("");
-    setMsgSucesso("");
-
-    loginEmAndamento.current = true;
-    setEntrando(true);
-
-    try {
-      const response = await fetch(`${API_URL}/auth/login`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          email,
-          senha,
+  const entrar = () =>
+    executarLogin({
+      metodo: "email",
+      erroPadrao: "E-mail ou senha inválidos.",
+      enviar: () =>
+        fetch(`${API_URL}/auth/login`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            email,
+            senha,
+          }),
         }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        setMsgErro(
-          tratarMensagemErro(data.detail, "E-mail ou senha inválidos."),
-        );
-
-        return;
-      }
-
-      if (!data.access_token || !data.user?.role) {
-        setMsgErro("Resposta de autenticação inválida.");
-        return;
-      }
-
-      limparSessao();
-
-      localStorage.setItem("token", data.access_token);
-      localStorage.setItem("user", JSON.stringify(data.user));
-      localStorage.setItem("role", data.user.role);
-
-      salvarUltimoMetodo("email");
-      setUltimoMetodo("email");
-
-      notificarAlteracaoAuth();
-
-      setSenha("");
-      setMostrarSenha(false);
-
-      setMsgSucesso("Login realizado com sucesso!");
-
-      await gerenciarRedirecionamentoPosLogin(data.user);
-    } catch {
-      setMsgErro("Erro ao conectar com o servidor.");
-    } finally {
-      loginEmAndamento.current = false;
-      setEntrando(false);
-    }
-  };
+    });
 
   // VALIDAÇÃO DO CADASTRO
   const validarFormularioCadastro = () => {
@@ -473,6 +640,11 @@ export default function LoginPage() {
     cadastroEmAndamento.current = true;
     setCadastrando(true);
 
+    // Fora da visita em que começou, a resposta não mexe na tela nem no histórico. Só o cadastro aceito é avisado.
+    const visita = visitaAtual.current;
+    const marca = marcarSessao();
+    const vigente = () => visita !== null && visitaAtual.current === visita;
+
     try {
       const response = await fetch(`${API_URL}/clientes/`, {
         method: "POST",
@@ -488,6 +660,16 @@ export default function LoginPage() {
       });
 
       const data = await response.json().catch(() => ({}));
+
+      if (!vigente()) {
+        // RC-24: a conta existe. As travas seguraram qualquer outro pedido até aqui, então não há aviso a atropelar.
+        // Com outra sessão ativa, ou sem conseguir ler, silêncio.
+        if (response.ok && montada.current && ["nenhuma", "interrompida"].includes(mudancaDesde(marca))) {
+          setMsgSucesso("Seu cadastro foi concluído. Você já pode entrar com sua conta.");
+        }
+
+        return;
+      }
 
       if (!response.ok) {
         setMsgErro(
@@ -511,21 +693,20 @@ export default function LoginPage() {
       // Retornar ao login
       setEtapa("login");
 
-      // Atualizar a URL após o cadastro
-      const url = new URL(window.location.href);
-      url.searchParams.set("etapa", "login");
-
-      window.history.replaceState(null, "", url.toString());
+      // Atualizar a URL após o cadastro. O popstate pode chegar antes da tela nova: a etapa já é o login.
+      etapaAtual.current = "login";
+      concluirCadastro(window);
 
       // Preservar o e-mail preenchido
       setMsgErro("");
 
       setMsgSucesso("Conta criada com sucesso! Entre para continuar.");
     } catch {
-      setMsgErro("Erro ao conectar com o servidor.");
+      if (vigente()) setMsgErro("Erro ao conectar com o servidor.");
     } finally {
       cadastroEmAndamento.current = false;
-      setCadastrando(false);
+      if (montada.current) setCadastrando(false);
+      reativarGoogle(visita);
     }
   };
 
@@ -534,10 +715,17 @@ export default function LoginPage() {
     if (
       loginEmAndamento.current ||
       cadastroEmAndamento.current ||
-      recuperacaoEmAndamento.current
+      recuperacaoEmAndamento.current ||
+      sincronizarBloqueio()
     ) {
       return;
     }
+
+    // A resposta só mostra mensagem se a recuperação ainda estiver na tela, sem ter saído e voltado pelo histórico
+    const visita = visitaAtual.current;
+    const passagem = passagensPeloHistorico.current;
+    const naTela = () =>
+      montada.current && etapaAtual.current === "recuperar" && passagensPeloHistorico.current === passagem;
 
     setMsgErro("");
     setMsgSucesso("");
@@ -563,8 +751,26 @@ export default function LoginPage() {
         }),
       });
 
+      if (!montada.current) return;
+
+      if (response.status === 429) {
+        const segundos = lerRetryAfter(response.headers.get("Retry-After"));
+
+        if (segundos !== null) {
+          // Vale mesmo em outra etapa: o aviso só aparece na recuperação
+          fimDoBloqueio.current = performance.now() + segundos * 1000;
+          sincronizarBloqueio();
+        } else if (naTela()) {
+          setMsgErro(mensagemDeLimite(null));
+        }
+
+        return;
+      }
+
+      if (!naTela()) return;
+
       if (!response.ok) {
-        setMsgErro("Não foi possível concluir a solicitação. Tente novamente.");
+        setMsgErro(mensagemDeFalha(response.status));
         return;
       }
 
@@ -574,10 +780,11 @@ export default function LoginPage() {
         "Se houver uma conta associada a esse e-mail, você receberá as instruções para recuperar sua senha.",
       );
     } catch {
-      setMsgErro("Erro ao conectar com o servidor.");
+      if (naTela()) setMsgErro(FALHA_TEMPORARIA);
     } finally {
       recuperacaoEmAndamento.current = false;
-      setRecuperando(false);
+      if (montada.current) setRecuperando(false);
+      reativarGoogle(visita);
     }
   };
 
@@ -590,7 +797,7 @@ export default function LoginPage() {
         setSenha={setSenha}
         mostrarSenha={mostrarSenha}
         setMostrarSenha={setMostrarSenha}
-        msgErro={msgErro}
+        msgErro={msgErro || (etapa === "recuperar" ? avisoBloqueio : "")}
         msgSucesso={msgSucesso}
         entrar={entrar}
         entrando={entrando}
@@ -606,7 +813,9 @@ export default function LoginPage() {
         cadastrando={cadastrando}
         recuperarSenha={recuperarSenha}
         recuperando={recuperando}
+        recuperacaoBloqueada={Boolean(avisoBloqueio)}
         ultimoMetodo={ultimoMetodo}
+        pedidoPendente={pedidoPendente}
       />
     </>
   );
