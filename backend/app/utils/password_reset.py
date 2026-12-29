@@ -4,6 +4,8 @@
 - O link usa a URL do frontend configurada em FRONTEND_URL (https; http só para localhost).
 - O e-mail vai para o endereço solicitado (cadastrado).
 - Resposta genérica idêntica para contas existentes e inexistentes.
+- OB-15: a rota usa agendar_redefinicao: consulta, gravação e envio ocorrem em threads próprias, depois
+  da resposta; o tempo de resposta não depende de a conta existir e o event loop não é bloqueado.
 - Uso único: cada solicitação grava no usuário o hash de um identificador aleatório (jti), o que
   invalida os tokens anteriores; a troca de senha consome o identificador numa única operação
   atômica (find_one_and_update), de modo que, entre usos concorrentes, só um é aceito.
@@ -20,6 +22,8 @@ import logging
 import os
 import re
 import secrets
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, urlsplit
 
 from bson import ObjectId
@@ -31,6 +35,11 @@ logger = logging.getLogger(__name__)
 
 MENSAGEM_GENERICA = "Se o e-mail estiver cadastrado, um link de redefinição será enviado."
 CAMPO_JTI = "reset_senha_jti_hash"
+
+# OB-15: fila em memória e limitada. Pedidos pendentes se perdem se o processo for encerrado.
+MAX_PENDENTES = 20
+_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="redefinicao")
+_vagas = threading.BoundedSemaphore(MAX_PENDENTES)
 
 
 class TokenRedefinicaoInvalido(Exception):
@@ -112,6 +121,29 @@ def solicitar_redefinicao(email, users, enviar, environ=None):
     except Exception as exc:  # noqa: BLE001 - registrado sem dados sensíveis; resposta continua genérica
         logger.error("Falha no envio do e-mail de redefinição de senha (%s).", type(exc).__name__)
     return resposta
+
+
+def _redefinir_em_segundo_plano(email, users, enviar, environ):
+    try:
+        solicitar_redefinicao(email, users, enviar, environ)
+    except Exception as exc:  # noqa: BLE001 - ninguém recebe o erro; registrado sem dados sensíveis
+        logger.error("Falha ao processar a redefinição de senha (%s).", type(exc).__name__)
+    finally:
+        _vagas.release()
+
+
+def agendar_redefinicao(email, users, enviar, environ=None):
+    """solicitar_redefinicao fora da requisição. Devolve sempre a resposta genérica, sem consultar a conta;
+    com a fila cheia, o pedido é descartado (só o log indica)."""
+    if not _vagas.acquire(blocking=False):
+        logger.warning("Redefinição de senha descartada: fila cheia.")
+        return {"msg": MENSAGEM_GENERICA}
+    try:
+        _executor.submit(_redefinir_em_segundo_plano, email, users, enviar, environ)
+    except RuntimeError:  # processo em encerramento
+        _vagas.release()
+        logger.warning("Redefinição de senha descartada: servidor em encerramento.")
+    return {"msg": MENSAGEM_GENERICA}
 
 
 def redefinir_senha(token, nova_senha, confirmar_senha, users, gerar_hash):

@@ -8,7 +8,9 @@ from starlette.concurrency import run_in_threadpool
 #rotas
 from app.db.mongo_connection import db
 from app.utils.jwt_handler import create_access_token
-from app.utils.password_reset import MENSAGEM_GENERICA, SenhasDivergentes, TokenRedefinicaoInvalido, redefinir_senha, solicitar_redefinicao
+from app.utils.password_reset import MENSAGEM_GENERICA, SenhasDivergentes, TokenRedefinicaoInvalido, redefinir_senha
+# OB-15: a rota usa a versão que só agenda; consulta, gravação e envio ocorrem fora da requisição.
+from app.utils.password_reset import agendar_redefinicao as solicitar_redefinicao
 from app.utils.jwt_config import get_jwt_settings
 from app.utils.rate_limit import COLECAO_LIMITES, criar_protecao
 from app.utils.email_service import send_reset_email

@@ -3,6 +3,7 @@ from bson import ObjectId
 from datetime import datetime
 from app.db.mongo_connection import db
 from app.schemas.client_schema import ClientCreate
+from app.utils.cliente_publico import PROJECAO_PUBLICA, cliente_publico
 from app.utils.security import hash_password
 from app.utils.email_normalizacao import MSG_DUPLICIDADE_GENERICA, duplicidade_de_email
 from pymongo.errors import DuplicateKeyError
@@ -76,13 +77,7 @@ def criar_cliente(cliente: ClientCreate, request: Request):
 @router.get("/")
 def listar_clientes(admin = Depends(get_admin)):
 
-    clientes = []
-
-    for cliente in clientes_collection.find({}, {"senha": 0}):
-        cliente["_id"] = str(cliente["_id"])
-        clientes.append(cliente)
-
-    return clientes
+    return [cliente_publico(cliente) for cliente in clientes_collection.find({}, PROJECAO_PUBLICA)]
 
 
 # 📊 Histórico e gastos do cliente
@@ -166,7 +161,7 @@ def buscar_cliente(
     if not ObjectId.is_valid(cliente_id):
         raise HTTPException(status_code=400, detail="ID inválido")
 
-    cliente = clientes_collection.find_one({"_id": ObjectId(cliente_id)})
+    cliente = clientes_collection.find_one({"_id": ObjectId(cliente_id)}, PROJECAO_PUBLICA)
 
     if not cliente:
         raise HTTPException(status_code=404, detail="Cliente não encontrado")
@@ -178,7 +173,4 @@ def buscar_cliente(
     ):
         raise HTTPException(status_code=403, detail="Sem permissão")
 
-    cliente["_id"] = str(cliente["_id"])
-    cliente.pop("senha", None)
-
-    return cliente
+    return cliente_publico(cliente)
